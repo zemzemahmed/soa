@@ -1,0 +1,82 @@
+spring:
+  application:
+    name: reservation-service
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/reservations}
+    username: ${DB_USER:reservations}
+    password: ${DB_PASSWORD:reservations}
+    driver-class-name: org.postgresql.Driver
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+
+server:
+  port: ${SERVER_PORT:8080}
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+# Downstream services. All values are environment-overridable.
+permis:
+  url: ${PERMIS_URL:http://localhost:8081/ws}
+  namespace: ${PERMIS_NAMESPACE:http://permis.localdrive.com/ws}
+  timeout-ms: ${PERMIS_TIMEOUT_MS:2000}
+  stub:
+    delay-ms: ${PERMIS_STUB_DELAY_MS:0}
+
+flotte:
+  host: ${FLOTTE_HOST:localhost}
+  port: ${FLOTTE_PORT:9090}
+  deadline-ms: ${FLOTTE_DEADLINE_MS:2000}
+  service-name: ${FLOTTE_SERVICE_NAME:flotte.FlotteService}
+
+resilience4j:
+  circuitbreaker:
+    instances:
+      permis:
+        slidingWindowType: COUNT_BASED
+        slidingWindowSize: 10
+        minimumNumberOfCalls: 3
+        failureRateThreshold: 50
+        waitDurationInOpenState: 30s
+        permittedNumberOfCallsInHalfOpenState: 3
+        registerHealthIndicator: true
+        ignoreExceptions:
+          - com.localdrive.reservation.client.PermisFaultException
+  retry:
+    instances:
+      permis:
+        maxAttempts: 3
+        waitDuration: 200ms
+        enableExponentialBackoff: true
+        exponentialBackoffMultiplier: 2
+        retryExceptions:
+          - java.io.IOException
+          - java.net.ConnectException
+          - java.util.concurrent.TimeoutException
+          - com.localdrive.reservation.client.PermisUnavailableException
+        ignoreExceptions:
+          - com.localdrive.reservation.client.PermisFaultException
+          - io.github.resilience4j.circuitbreaker.CallNotPermittedException
+  timelimiter:
+    instances:
+      permis:
+        timeoutDuration: 2s
+        cancelRunningFuture: true
