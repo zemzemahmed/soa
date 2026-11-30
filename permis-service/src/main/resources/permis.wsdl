@@ -1,0 +1,109 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<wsdl:definitions xmlns:wsdl="http://schemas.xmlsoap.org/wsdl/"
+                  xmlns:soap="http://schemas.xmlsoap.org/wsdl/soap/"
+                  xmlns:tns="http://permis.localdrive.com/ws"
+                  name="PermisService"
+                  targetNamespace="http://permis.localdrive.com/ws">
+
+    <!-- Import the contract-first XSD -->
+    <wsdl:types>
+        <xsd:schema xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+            <xsd:import namespace="http://permis.localdrive.com/ws"
+                        schemaLocation="permis-schema.xsd"/>
+        </xsd:schema>
+    </wsdl:types>
+
+    <!-- ================================================================== -->
+    <!-- Messages                                                           -->
+    <!-- ================================================================== -->
+
+    <!-- VerifierPermis -->
+    <wsdl:message name="VerifierPermisInput">
+        <wsdl:part name="parameters" element="tns:VerifierPermis"/>
+    </wsdl:message>
+    <wsdl:message name="VerifierPermisOutput">
+        <wsdl:part name="parameters" element="tns:VerifierPermisResponse"/>
+    </wsdl:message>
+
+    <!-- ObtenirStatutConducteur -->
+    <wsdl:message name="ObtenirStatutConducteurInput">
+        <wsdl:part name="parameters" element="tns:ObtenirStatutConducteur"/>
+    </wsdl:message>
+    <wsdl:message name="ObtenirStatutConducteurOutput">
+        <wsdl:part name="parameters" element="tns:ObtenirStatutConducteurResponse"/>
+    </wsdl:message>
+
+    <!-- Faults -->
+    <wsdl:message name="PermisExpireFaultMessage">
+        <wsdl:part name="fault" element="tns:PermisExpireFault"/>
+    </wsdl:message>
+    <wsdl:message name="PermisInconnuFaultMessage">
+        <wsdl:part name="fault" element="tns:PermisInconnuFault"/>
+    </wsdl:message>
+
+    <!-- ================================================================== -->
+    <!-- PortType                                                           -->
+    <!-- ================================================================== -->
+
+    <wsdl:portType name="PermisPort">
+        <wsdl:operation name="VerifierPermis">
+            <wsdl:input  message="tns:VerifierPermisInput"/>
+            <wsdl:output message="tns:VerifierPermisOutput"/>
+            <wsdl:fault  name="PermisExpireFault"  message="tns:PermisExpireFaultMessage"/>
+            <wsdl:fault  name="PermisInconnuFault"  message="tns:PermisInconnuFaultMessage"/>
+        </wsdl:operation>
+        <wsdl:operation name="ObtenirStatutConducteur">
+            <wsdl:input  message="tns:ObtenirStatutConducteurInput"/>
+            <wsdl:output message="tns:ObtenirStatutConducteurOutput"/>
+            <wsdl:fault  name="PermisInconnuFault"  message="tns:PermisInconnuFaultMessage"/>
+        </wsdl:operation>
+    </wsdl:portType>
+
+    <!-- ================================================================== -->
+    <!-- Binding (SOAP 1.1, document/literal)                               -->
+    <!-- ================================================================== -->
+
+    <wsdl:binding name="PermisBinding" type="tns:PermisPort">
+        <soap:binding style="document" transport="http://schemas.xmlsoap.org/soap/http"/>
+
+        <wsdl:operation name="VerifierPermis">
+            <soap:operation soapAction="VerifierPermis"/>
+            <wsdl:input>
+                <soap:body use="literal"/>
+            </wsdl:input>
+            <wsdl:output>
+                <soap:body use="literal"/>
+            </wsdl:output>
+            <wsdl:fault name="PermisExpireFault">
+                <soap:fault name="PermisExpireFault" use="literal"/>
+            </wsdl:fault>
+            <wsdl:fault name="PermisInconnuFault">
+                <soap:fault name="PermisInconnuFault" use="literal"/>
+            </wsdl:fault>
+        </wsdl:operation>
+
+        <wsdl:operation name="ObtenirStatutConducteur">
+            <soap:operation soapAction="ObtenirStatutConducteur"/>
+            <wsdl:input>
+                <soap:body use="literal"/>
+            </wsdl:input>
+            <wsdl:output>
+                <soap:body use="literal"/>
+            </wsdl:output>
+            <wsdl:fault name="PermisInconnuFault">
+                <soap:fault name="PermisInconnuFault" use="literal"/>
+            </wsdl:fault>
+        </wsdl:operation>
+    </wsdl:binding>
+
+    <!-- ================================================================== -->
+    <!-- Service                                                            -->
+    <!-- ================================================================== -->
+
+    <wsdl:service name="PermisService">
+        <wsdl:port name="PermisPort" binding="tns:PermisBinding">
+            <soap:address location="http://localhost:8081/ws"/>
+        </wsdl:port>
+    </wsdl:service>
+
+</wsdl:definitions>
