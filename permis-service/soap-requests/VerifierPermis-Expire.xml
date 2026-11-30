@@ -1,0 +1,9 @@
+<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/"
+                  xmlns:ws="http://permis.localdrive.com/ws">
+  <soapenv:Body>
+    <ws:VerifierPermis>
+      <ws:numeroPermis>P-EXPIRE</ws:numeroPermis>
+      <ws:dateNaissance>2000-01-01</ws:dateNaissance>
+    </ws:VerifierPermis>
+  </soapenv:Body>
+</soapenv:Envelope>

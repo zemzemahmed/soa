@@ -1,0 +1,60 @@
+# ──────────────────────────────────────────────────────────────────
+# permis-service  –  extrait Docker Compose
+# ──────────────────────────────────────────────────────────────────
+# Pour l'intégration avec reservation-service, fusionnez ce fichier
+# avec le Compose de reservation-service (voir README.md § Docker).
+# ──────────────────────────────────────────────────────────────────
+
+services:
+
+  permis-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: permis
+      POSTGRES_USER: permis
+      POSTGRES_PASSWORD: permis
+    volumes:
+      - permis-data:/var/lib/postgresql/data
+    ports:
+      - "5433:5432"            # 5433 pour éviter un conflit avec un PG local
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U permis -d permis"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    networks:
+      - reservation-net
+
+  permis-service:
+    build:
+      context: ../permis-service
+      dockerfile: Dockerfile
+    depends_on:
+      permis-db:
+        condition: service_healthy
+    environment:
+      DB_URL:      jdbc:postgresql://permis-db:5432/permis
+      DB_USER:     permis
+      DB_PASSWORD: permis
+      SERVER_PORT: "8081"
+    ports:
+      - "8081:8081"
+    healthcheck:
+      # curl est présent dans eclipse-temurin:17-jre-jammy
+      test: ["CMD", "curl", "-sf", "http://localhost:8081/actuator/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 20s
+    networks:
+      - reservation-net
+
+volumes:
+  permis-data:
+
+networks:
+  reservation-net:
+    # Réseau partagé avec reservation-service.
+    # Si reservation-service déclare déjà ce réseau, utilisez
+    # « external: true » ici ou fusionnez les deux fichiers Compose.
+    driver: bridge
