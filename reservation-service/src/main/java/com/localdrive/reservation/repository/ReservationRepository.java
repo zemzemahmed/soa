@@ -28,5 +28,5 @@ public interface ReservationRepository extends JpaRepository<Reservation, Long> 
                           @Param("dateDebut") LocalDate dateDebut,
                           @Param("dateFin") LocalDate dateFin);
 
-    List<Reservation> findByClientIdOrderByDateDebutDesc(Long clientId);
+    List<Reservation> findByClientIdOrderByCreatedAtDescIdDesc(Long clientId);
 }

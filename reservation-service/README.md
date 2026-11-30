@@ -38,7 +38,7 @@ Base path: `/api/v1`
 |---|---|---|---|
 | POST | `/clients` | 201 + `Location` | duplicate email -> 409 |
 | GET | `/clients/{id}` | 200 | unknown -> 404 |
-| GET | `/clients/{id}/reservations` | 200 | history, newest first |
+| GET | `/clients/{id}/reservations` | 200 | history, newest created first |
 | POST | `/reservations` | 201 or 202 | 202 = pending permit verification |
 | GET | `/reservations/{id}` | 200 | unknown -> 404 |
 | PATCH | `/reservations/{id}` | 200 | body must be `{"statut":"ANNULEE"}` |

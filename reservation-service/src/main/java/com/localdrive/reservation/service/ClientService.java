@@ -44,7 +44,7 @@ public class ClientService {
 
     public List<ReservationResponse> history(Long id) {
         findClient(id); // ensures a 404 for unknown clients, even with no reservations
-        return reservationRepository.findByClientIdOrderByDateDebutDesc(id).stream()
+        return reservationRepository.findByClientIdOrderByCreatedAtDescIdDesc(id).stream()
                 .map(ReservationResponse::from)
                 .toList();
     }

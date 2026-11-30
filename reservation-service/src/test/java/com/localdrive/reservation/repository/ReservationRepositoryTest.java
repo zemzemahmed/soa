@@ -54,8 +54,50 @@ class ReservationRepositoryTest {
         assertThat(saved.getId()).isNotNull();
         assertThat(saved.getCreatedAt()).isNotNull();
         assertThat(reservationRepository.findById(saved.getId())).isPresent();
-        assertThat(reservationRepository.findByClientIdOrderByDateDebutDesc(client.getId()))
+        assertThat(reservationRepository.findByClientIdOrderByCreatedAtDescIdDesc(client.getId()))
                 .extracting(Reservation::getVehiculeId).containsExactly("REPO-A");
+    }
+
+    @Test
+    void historyIsOrderedByCreationTimeNotRentalStartDate() {
+        Client client = saveClient("repo-order@example.com");
+        Instant first = Instant.parse("2026-11-30T10:00:00Z");
+        Instant second = first.plusSeconds(60);
+        Instant third = second.plusSeconds(60);
+
+        reservationRepository.saveAndFlush(new Reservation(
+                client.getId(), "ORDER-LATEST-DATE", LocalDate.of(2026, 12, 10), LocalDate.of(2026, 12, 12),
+                StatutReservation.CONFIRMEE, first));
+        reservationRepository.saveAndFlush(new Reservation(
+                client.getId(), "ORDER-EARLIEST-DATE", LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 3),
+                StatutReservation.CONFIRMEE, second));
+        reservationRepository.saveAndFlush(new Reservation(
+                client.getId(), "ORDER-MIDDLE-DATE", LocalDate.of(2026, 12, 5), LocalDate.of(2026, 12, 7),
+                StatutReservation.CONFIRMEE, third));
+
+        assertThat(reservationRepository.findByClientIdOrderByCreatedAtDescIdDesc(client.getId()))
+                .extracting(Reservation::getVehiculeId)
+                .containsExactly("ORDER-MIDDLE-DATE", "ORDER-EARLIEST-DATE", "ORDER-LATEST-DATE");
+    }
+
+    @Test
+    void historyBreaksCreatedAtTiesByIdDescending() {
+        Client client = saveClient("repo-tie@example.com");
+        Instant same = Instant.parse("2026-11-30T12:00:00Z");
+
+        Reservation first = reservationRepository.saveAndFlush(new Reservation(
+                client.getId(), "TIE-1", LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 3),
+                StatutReservation.CONFIRMEE, same));
+        Reservation second = reservationRepository.saveAndFlush(new Reservation(
+                client.getId(), "TIE-2", LocalDate.of(2026, 12, 5), LocalDate.of(2026, 12, 7),
+                StatutReservation.CONFIRMEE, same));
+        Reservation third = reservationRepository.saveAndFlush(new Reservation(
+                client.getId(), "TIE-3", LocalDate.of(2026, 12, 10), LocalDate.of(2026, 12, 12),
+                StatutReservation.CONFIRMEE, same));
+
+        assertThat(reservationRepository.findByClientIdOrderByCreatedAtDescIdDesc(client.getId()))
+                .extracting(Reservation::getId)
+                .containsExactly(third.getId(), second.getId(), first.getId());
     }
 
     @Test
