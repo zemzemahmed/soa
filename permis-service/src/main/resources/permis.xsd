@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
+           xmlns:tns="http://permis.localdrive.com/ws"
+           targetNamespace="http://permis.localdrive.com/ws"
+           elementFormDefault="qualified">
+
+    <!-- ================================================================== -->
+    <!-- VerifierPermis                                                     -->
+    <!-- ================================================================== -->
+
+    <xs:element name="VerifierPermis">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element name="numeroPermis">
+                    <xs:simpleType>
+                        <xs:restriction base="xs:string">
+                            <xs:minLength value="1"/>
+                        </xs:restriction>
+                    </xs:simpleType>
+                </xs:element>
+                <xs:element name="dateNaissance" type="xs:date"/>
+            </xs:sequence>
+        </xs:complexType>
+    </xs:element>
+
+    <xs:element name="VerifierPermisResponse">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element name="valide"         type="xs:boolean"/>
+                <xs:element name="categorie"      type="xs:string"/>
+                <xs:element name="dateExpiration"  type="xs:date"/>
+            </xs:sequence>
+        </xs:complexType>
+    </xs:element>
+
+    <!-- ================================================================== -->
+    <!-- ObtenirStatutConducteur                                            -->
+    <!-- ================================================================== -->
+
+    <xs:element name="ObtenirStatutConducteur">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element name="numeroPermis" type="xs:string"/>
+            </xs:sequence>
+        </xs:complexType>
+    </xs:element>
+
+    <xs:element name="ObtenirStatutConducteurResponse">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element name="pointsRestants" type="xs:int"/>
+                <xs:element name="suspensions">
+                    <xs:complexType>
+                        <xs:sequence>
+                            <xs:element name="suspension" type="tns:SuspensionType"
+                                        minOccurs="0" maxOccurs="unbounded"/>
+                        </xs:sequence>
+                    </xs:complexType>
+                </xs:element>
+            </xs:sequence>
+        </xs:complexType>
+    </xs:element>
+
+    <xs:complexType name="SuspensionType">
+        <xs:sequence>
+            <xs:element name="motif"     type="xs:string"/>
+            <xs:element name="dateDebut" type="xs:date"/>
+            <xs:element name="dateFin"   type="xs:date" minOccurs="0"/>
+        </xs:sequence>
+    </xs:complexType>
+
+    <!-- ================================================================== -->
+    <!-- SOAP Fault detail elements                                         -->
+    <!-- ================================================================== -->
+
+    <xs:element name="PermisExpireFault">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element name="numeroPermis" type="xs:string"/>
+                <xs:element name="message"      type="xs:string"/>
+            </xs:sequence>
+        </xs:complexType>
+    </xs:element>
+
+    <xs:element name="PermisInconnuFault">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element name="numeroPermis" type="xs:string"/>
+                <xs:element name="message"      type="xs:string"/>
+            </xs:sequence>
+        </xs:complexType>
+    </xs:element>
+
+</xs:schema>

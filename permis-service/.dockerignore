@@ -1,0 +1,29 @@
+# Build artefacts
+target/
+
+# IDE / OS
+.idea/
+*.iml
+.vscode/
+.settings/
+.project
+.classpath
+*.swp
+*.swo
+Thumbs.db
+.DS_Store
+
+# Git
+.git/
+.gitignore
+
+# Scratch / test helpers
+scratch/
+
+# Docker itself
+Dockerfile
+docker-compose.yml
+.dockerignore
+
+# Wrapper JAR is needed, but not the shell scripts on Windows
+mvnw.cmd
