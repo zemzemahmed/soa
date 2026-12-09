@@ -118,6 +118,7 @@ les migrations (schéma + données de test).
 | `DB_USER`      | `permis`                                        |
 | `DB_PASSWORD`  | `permis`                                        |
 | `SERVER_PORT`  | `8081`                                          |
+| `PERMIS_DELAY_MS` | `0` (delai artificiel avant reponse, ms)      |
 
 ## URLs
 

@@ -144,6 +144,63 @@ class PermisEndpointIntegrationTest {
                     .andExpect(xpath("//*[local-name()='PermisInconnuFault']"
                             + "/*[local-name()='numeroPermis']").evaluatesTo("P-OK"));
         }
+        @Test
+        @DisplayName("Malformed dateNaissance -> SOAP Client fault, no NPE")
+        void malformedDate() throws Exception {
+            client.sendRequest(withSoapEnvelope(verifierPermisEnvelope("P-OK", "not-a-date")))
+                    .andExpect(clientOrSenderFault())
+                    .andExpect(xpath("//*[local-name()='faultcode']").evaluatesTo("SOAP-ENV:Client"))
+                    .andExpect(xpath("//*[local-name()='faultstring']").evaluatesTo(
+                            "dateNaissance invalide : format attendu yyyy-MM-dd"));
+        }
+
+        @Test
+        @DisplayName("Missing dateNaissance -> SOAP Client fault, no NPE")
+        void missingDate() throws Exception {
+            String xml = """
+                    <soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/"
+                                      xmlns:ws="http://permis.localdrive.com/ws">
+                      <soapenv:Body>
+                        <ws:VerifierPermis>
+                          <ws:numeroPermis>P-OK</ws:numeroPermis>
+                        </ws:VerifierPermis>
+                      </soapenv:Body>
+                    </soapenv:Envelope>
+                    """;
+            client.sendRequest(withSoapEnvelope(new StringSource(xml)))
+                    .andExpect(clientOrSenderFault())
+                    .andExpect(xpath("//*[local-name()='faultcode']").evaluatesTo("SOAP-ENV:Client"))
+                    .andExpect(xpath("//*[local-name()='faultstring']").evaluatesTo(
+                            "dateNaissance invalide : format attendu yyyy-MM-dd"));
+        }
+
+        @Test
+        @DisplayName("Missing numeroPermis -> SOAP Client fault, no NPE")
+        void missingNumeroPermis() throws Exception {
+            String xml = """
+                    <soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/"
+                                      xmlns:ws="http://permis.localdrive.com/ws">
+                      <soapenv:Body>
+                        <ws:VerifierPermis>
+                          <ws:dateNaissance>2000-01-01</ws:dateNaissance>
+                        </ws:VerifierPermis>
+                      </soapenv:Body>
+                    </soapenv:Envelope>
+                    """;
+            client.sendRequest(withSoapEnvelope(new StringSource(xml)))
+                    .andExpect(clientOrSenderFault())
+                    .andExpect(xpath("//*[local-name()='faultcode']").evaluatesTo("SOAP-ENV:Client"))
+                    .andExpect(xpath("//*[local-name()='faultstring']").evaluatesTo("numeroPermis obligatoire"));
+        }
+
+        @Test
+        @DisplayName("Blank numeroPermis -> SOAP Client fault, no NPE")
+        void blankNumeroPermis() throws Exception {
+            client.sendRequest(withSoapEnvelope(verifierPermisEnvelope("   ", "2000-01-01")))
+                    .andExpect(clientOrSenderFault())
+                    .andExpect(xpath("//*[local-name()='faultcode']").evaluatesTo("SOAP-ENV:Client"))
+                    .andExpect(xpath("//*[local-name()='faultstring']").evaluatesTo("numeroPermis obligatoire"));
+        }
     }
 
     // ========================================================================
@@ -176,6 +233,14 @@ class PermisEndpointIntegrationTest {
                             + "and namespace-uri()='" + NS + "']").exists())
                     .andExpect(xpath("//*[local-name()='PermisInconnuFault']"
                             + "/*[local-name()='numeroPermis']").evaluatesTo("P-INCONNU"));
+        }
+        @Test
+        @DisplayName("Blank numeroPermis -> SOAP Client fault")
+        void blankNumeroPermis() throws Exception {
+            client.sendRequest(withSoapEnvelope(obtenirStatutEnvelope("  ")))
+                    .andExpect(clientOrSenderFault())
+                    .andExpect(xpath("//*[local-name()='faultcode']").evaluatesTo("SOAP-ENV:Client"))
+                    .andExpect(xpath("//*[local-name()='faultstring']").evaluatesTo("numeroPermis obligatoire"));
         }
     }
 }

@@ -1,6 +1,8 @@
 package com.localdrive.permis.endpoint;
 
+import com.localdrive.permis.config.DemoDelay;
 import com.localdrive.permis.entity.Suspension;
+import com.localdrive.permis.exception.InvalidPermisRequestException;
 import com.localdrive.permis.service.PermisService;
 import com.localdrive.permis.ws.ObtenirStatutConducteur;
 import com.localdrive.permis.ws.ObtenirStatutConducteurResponse;
@@ -24,19 +26,23 @@ public class PermisEndpoint {
 
     private final PermisService permisService;
     private final DatatypeFactory datatypeFactory;
+    private final DemoDelay demoDelay;
 
-    public PermisEndpoint(PermisService permisService) throws DatatypeConfigurationException {
+    public PermisEndpoint(PermisService permisService, DemoDelay demoDelay) throws DatatypeConfigurationException {
         this.permisService = permisService;
         this.datatypeFactory = DatatypeFactory.newInstance();
+        this.demoDelay = demoDelay;
     }
 
     @PayloadRoot(namespace = NAMESPACE_URI, localPart = "VerifierPermis")
     @ResponsePayload
     public VerifierPermisResponse verifierPermis(@RequestPayload VerifierPermis request) {
-        LocalDate dateNaissance = toLocalDate(request.getDateNaissance());
+        demoDelay.apply();
+        String numeroPermis = requireNumeroPermis(request.getNumeroPermis());
+        LocalDate dateNaissance = requireDateNaissance(request.getDateNaissance());
 
         PermisService.VerificationResult result =
-                permisService.verifierPermis(request.getNumeroPermis(), dateNaissance);
+                permisService.verifierPermis(numeroPermis, dateNaissance);
 
         VerifierPermisResponse response = new VerifierPermisResponse();
         response.setValide(result.valide());
@@ -50,8 +56,10 @@ public class PermisEndpoint {
     public ObtenirStatutConducteurResponse obtenirStatutConducteur(
             @RequestPayload ObtenirStatutConducteur request) {
 
+        demoDelay.apply();
+        String numeroPermis = requireNumeroPermis(request.getNumeroPermis());
         PermisService.StatutConducteur statut =
-                permisService.obtenirStatutConducteur(request.getNumeroPermis());
+                permisService.obtenirStatutConducteur(numeroPermis);
 
         ObtenirStatutConducteurResponse response = new ObtenirStatutConducteurResponse();
         response.setPointsRestants(statut.pointsRestants());
@@ -70,8 +78,22 @@ public class PermisEndpoint {
         return response;
     }
 
-    private LocalDate toLocalDate(XMLGregorianCalendar cal) {
-        return LocalDate.of(cal.getYear(), cal.getMonth(), cal.getDay());
+    private String requireNumeroPermis(String numeroPermis) {
+        if (numeroPermis == null || numeroPermis.isBlank()) {
+            throw new InvalidPermisRequestException("numeroPermis obligatoire");
+        }
+        return numeroPermis;
+    }
+
+    private LocalDate requireDateNaissance(XMLGregorianCalendar cal) {
+        if (cal == null) {
+            throw new InvalidPermisRequestException("dateNaissance invalide : format attendu yyyy-MM-dd");
+        }
+        try {
+            return LocalDate.of(cal.getYear(), cal.getMonth(), cal.getDay());
+        } catch (RuntimeException e) {
+            throw new InvalidPermisRequestException("dateNaissance invalide : format attendu yyyy-MM-dd");
+        }
     }
 
     private XMLGregorianCalendar toXmlDate(LocalDate date) {

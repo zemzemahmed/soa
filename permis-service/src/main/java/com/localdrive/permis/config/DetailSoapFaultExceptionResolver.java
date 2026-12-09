@@ -1,5 +1,6 @@
 package com.localdrive.permis.config;
 
+import com.localdrive.permis.exception.InvalidPermisRequestException;
 import com.localdrive.permis.exception.PermisExpireException;
 import com.localdrive.permis.exception.PermisInconnuException;
 import jakarta.xml.bind.JAXBContext;
@@ -39,7 +40,8 @@ public class DetailSoapFaultExceptionResolver extends AbstractSoapFaultDefinitio
 
     @Override
     protected SoapFaultDefinition getFaultDefinition(Object endpoint, Exception ex) {
-        if (ex instanceof PermisInconnuException || ex instanceof PermisExpireException) {
+        if (ex instanceof PermisInconnuException || ex instanceof PermisExpireException
+                || ex instanceof InvalidPermisRequestException) {
             return CLIENT_FAULT;
         }
         return null;

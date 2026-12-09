@@ -5,11 +5,11 @@ WORKDIR /app
 # Cache Maven wrapper + dependencies
 COPY mvnw pom.xml ./
 COPY .mvn .mvn
-RUN chmod +x mvnw && ./mvnw dependency:go-offline -B
+RUN sed -i 's/\r$//' mvnw && chmod +x mvnw && ./mvnw dependency:go-offline -B
 
 # Copy sources and build
 COPY src src
-RUN ./mvnw clean package -DskipTests -B \
+RUN sed -i 's/\r$//' mvnw && chmod +x mvnw && ./mvnw clean package -DskipTests -B \
     && mv target/permis-service-*.jar target/app.jar
 
 # ── Stage 2 : runtime ───────────────────────────────────────────

@@ -37,6 +37,7 @@ services:
       DB_USER:     permis
       DB_PASSWORD: permis
       SERVER_PORT: "8081"
+      PERMIS_DELAY_MS: ${PERMIS_DELAY_MS:-0}
     ports:
       - "8081:8081"
     healthcheck:

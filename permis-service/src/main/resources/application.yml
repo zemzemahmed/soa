@@ -1,6 +1,10 @@
 spring:
   application:
     name: permis-service
+
+permis:
+  demo:
+    delay-ms: ${PERMIS_DELAY_MS:0}
   datasource:
     url: ${DB_URL:jdbc:postgresql://localhost:5432/permis}
     username: ${DB_USER:permis}
