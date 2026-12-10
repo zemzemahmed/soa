@@ -1,0 +1,72 @@
+syntax = "proto3";
+
+package com.locadrive.flotte.grpc;
+
+option java_multiple_files = true;
+option java_package = "com.locadrive.flotte.grpc";
+option java_outer_classname = "FlotteProto";
+
+// Service gRPC principal de gestion de flotte et de suivi GPS LocaDrive.
+service FlotteService {
+  // Unary RPC : verifie la disponibilite d'un vehicule pour une periode donnee.
+  rpc VerifierDisponibilite(DisponibiliteRequest) returns (DisponibiliteResponse);
+
+  // Unary RPC : bloque atomiquement un vehicule pour une reservation (idempotent via reservation_id).
+  rpc BloquerVehicule(BloquerVehiculeRequest) returns (BloquerVehiculeResponse);
+
+  // Client Streaming RPC : recoit un flux continu de mesures GPS simulees.
+  rpc EnvoyerTelemetrie(stream TelemetrieRequest) returns (TelemetrieResponse);
+
+  // Server Streaming RPC : diffuse en temps reel les positions GPS d'un vehicule aux abonnes.
+  rpc SuivrePosition(SuivrePositionRequest) returns (stream PositionResponse);
+}
+
+message DisponibiliteRequest {
+  string vehicule_id = 1;
+  string date_debut = 2;
+  string date_fin = 3;
+}
+
+message DisponibiliteResponse {
+  string vehicule_id = 1;
+  bool disponible = 2;
+  string message = 3;
+}
+
+message BloquerVehiculeRequest {
+  string vehicule_id = 1;
+  string date_debut = 2;
+  string date_fin = 3;
+  string reservation_id = 4;
+}
+
+message BloquerVehiculeResponse {
+  bool success = 1;
+  string message = 2;
+}
+
+message TelemetrieRequest {
+  string vehicule_id = 1;
+  double latitude = 2;
+  double longitude = 3;
+  double vitesse = 4;
+  string timestamp = 5;
+}
+
+message TelemetrieResponse {
+  bool success = 1;
+  string message = 2;
+  int64 nombre_mesures_recues = 3;
+}
+
+message SuivrePositionRequest {
+  string vehicule_id = 1;
+}
+
+message PositionResponse {
+  string vehicule_id = 1;
+  double latitude = 2;
+  double longitude = 3;
+  double vitesse = 4;
+  string timestamp = 5;
+}

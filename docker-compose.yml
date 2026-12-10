@@ -1,0 +1,145 @@
+services:
+  permis-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: permis
+      POSTGRES_USER: permis
+      POSTGRES_PASSWORD: permis
+    volumes:
+      - permis-data:/var/lib/postgresql/data
+    ports:
+      - "5433:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U permis -d permis"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      - reservation-net
+
+  permis-service:
+    build:
+      context: ./permis-service
+      dockerfile: Dockerfile
+    depends_on:
+      permis-db:
+        condition: service_healthy
+    environment:
+      DB_URL: jdbc:postgresql://permis-db:5432/permis
+      DB_USER: permis
+      DB_PASSWORD: permis
+      SPRING_DATASOURCE_URL: jdbc:postgresql://permis-db:5432/permis
+      SPRING_DATASOURCE_USERNAME: permis
+      SPRING_DATASOURCE_PASSWORD: permis
+      SPRING_DATASOURCE_DRIVER_CLASS_NAME: org.postgresql.Driver
+      SPRING_JPA_HIBERNATE_DDL_AUTO: validate
+      SPRING_JPA_OPEN_IN_VIEW: "false"
+      SPRING_FLYWAY_ENABLED: "true"
+      SPRING_FLYWAY_LOCATIONS: classpath:db/migration
+      SERVER_PORT: "8081"
+      PERMIS_DELAY_MS: ${PERMIS_DELAY_MS:-0}
+    ports:
+      - "8081:8081"
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost:8081/actuator/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+      start_period: 20s
+    networks:
+      - reservation-net
+
+  reservation-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: reservations
+      POSTGRES_USER: reservations
+      POSTGRES_PASSWORD: reservations
+    volumes:
+      - reservation-db-data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U reservations -d reservations"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      - reservation-net
+
+  flotte-service:
+    build:
+      context: .
+      dockerfile: flotte-service/Dockerfile
+    environment:
+      FLOTTE_PORT: ${FLOTTE_PORT:-9090}
+      FLOTTE_GRPC_BIND: ${FLOTTE_GRPC_BIND:-0.0.0.0}
+    ports:
+      - "9090:9090"
+    healthcheck:
+      test: ["CMD", "java", "-cp", "/app/app.jar", "com.locadrive.flotte.FlotteHealthCheck"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+    networks:
+      - reservation-net
+
+  reservation-service:
+    build:
+      context: ./reservation-service
+      dockerfile: Dockerfile
+    depends_on:
+      reservation-db:
+        condition: service_healthy
+      permis-service:
+        condition: service_healthy
+      flotte-service:
+        condition: service_healthy
+    environment:
+      DB_URL: jdbc:postgresql://reservation-db:5432/reservations
+      DB_USER: reservations
+      DB_PASSWORD: reservations
+      SERVER_PORT: "8080"
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-default}
+      PERMIS_URL: ${PERMIS_URL:-http://permis-service:8081/ws}
+      FLOTTE_HOST: ${FLOTTE_HOST:-flotte-service}
+      FLOTTE_PORT: ${FLOTTE_PORT:-9090}
+      FLOTTE_DEADLINE_MS: ${FLOTTE_DEADLINE_MS:-2000}
+      FLOTTE_SERVICE_NAME: ${FLOTTE_SERVICE_NAME:-com.locadrive.flotte.grpc.FlotteService}
+    ports:
+      - "${RESERVATION_HOST_PORT:-8080}:8080"
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost:8080/actuator/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+      start_period: 25s
+    networks:
+      - reservation-net
+
+  gps-simulator:
+    profiles: ["simulator"]
+    build:
+      context: .
+      dockerfile: gps-simulator/Dockerfile
+    depends_on:
+      flotte-service:
+        condition: service_healthy
+    environment:
+      FLOTTE_HOST: ${FLOTTE_HOST:-flotte-service}
+      FLOTTE_PORT: ${FLOTTE_PORT:-9090}
+      GPS_VEHICLES: ${GPS_VEHICLES:-VH-102}
+      GPS_COUNT: ${GPS_COUNT:-15}
+      GPS_INTERVAL_MS: ${GPS_INTERVAL_MS:-1000}
+    networks:
+      - reservation-net
+
+volumes:
+  permis-data:
+  reservation-db-data:
+
+networks:
+  reservation-net:
+    name: ${RESERVATION_NETWORK_NAME:-reservation-net}
+    driver: bridge

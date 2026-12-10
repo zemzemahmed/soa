@@ -1,7 +1,7 @@
-﻿# LocaDrive — SOA project
+# LocaDrive — SOA project
 
 This repo contains the LocaDrive microservices (course project).  
-Current branch state: `main` includes `reservation-service` + `permis-service` (merged and tested).
+All three core microservices (`reservation-service`, `permis-service`, `flotte-service`) plus `gps-simulator` and `reservation-grpc-client` are integrated and verified end-to-end.
 
 ## Services
 
@@ -9,7 +9,9 @@ Current branch state: `main` includes `reservation-service` + `permis-service` (
 |---|---|---:|---|
 | `reservation-service` | REST (Spring Boot) | `8080` | Implemented |
 | `permis-service` | SOAP (Spring Boot / Spring-WS) | `8081` | Implemented (Maher) + fixes merged |
-| `flotte-service` | gRPC (expected by reservation-service) | `9090` (default) | **Not implemented yet** (to be added by gRPC member) |
+| `flotte-service` | gRPC (Java 25 / gRPC-Java) | `9090` | Implemented & integrated |
+| `gps-simulator` | gRPC Client Streaming CLI | — | Implemented (software GPS simulator) |
+| `reservation-grpc-client` | Reusable gRPC client SDK (Java 17 target) | — | Implemented |
 
 ## What is done
 
@@ -17,7 +19,7 @@ Current branch state: `main` includes `reservation-service` + `permis-service` (
 - Spring Boot REST API for clients and reservations.
 - PostgreSQL + Flyway migrations.
 - Calls `permis-service` (SOAP) to verify a driving permit before confirming a reservation.
-- Calls `flotte-service` (gRPC) to check/block vehicle availability (real client exists; service itself is not in this repo yet).
+- Calls `flotte-service` (gRPC) via stubs generated from `flotte.proto` (`com.locadrive.flotte.grpc.FlotteService`).
 - Resilience on permis check (timeout/retry/circuit breaker + fallback).
 - Dockerfile + `docker-compose.yml`.
 
@@ -67,84 +69,90 @@ Current branch state: `main` includes `reservation-service` + `permis-service` (
 | `P-EXPIRE` | `2000-01-01` | `B` | `2020-01-01` | 12 | none |
 | `P-SUSPENDU` | `2000-01-01` | `B` | `2035-12-31` | 12 | active suspension (no end date) |
 
+### 3) `flotte-service` (gRPC) & `gps-simulator`
+- gRPC server listening on `0.0.0.0:9090` (`FLOTTE_PORT` / `FLOTTE_GRPC_BIND`), Java 25.
+- Official contract in `flotte-service/src/main/proto/flotte.proto`:
+  - `VerifierDisponibilite` (Unary)
+  - `BloquerVehicule` (Unary, atomic per vehicle & idempotent by `reservation_id`)
+  - `EnvoyerTelemetrie` (Client Streaming from `gps-simulator`)
+  - `SuivrePosition` (Server Streaming live updates to subscribers)
+- Pre-seeded in-memory vehicles: `VH-101`, `VH-102`, `VH-103`.
+- See [flotte-service/README.md](flotte-service/README.md) for detailed gRPC demos and architecture.
+
 ## Tests passed (verified)
 
-### On merged `main`
 - `permis-service`: **15 tests, 0 failures, 0 errors, 0 skipped** — `BUILD SUCCESS`
-  - `PermisEndpointIntegrationTest` (including validation + business fault cases)
-  - `DemoDelayIntegrationTest` (delay applied when configured)
-  - `WsdlXsdAccessTest`
-- `reservation-service`: **35 tests, 0 failures, 0 errors, 0 skipped** — `BUILD SUCCESS`
+- `reservation-service`: **38 tests, 0 failures, 0 errors, 0 skipped** (35 baseline + 3 `GrpcFlotteClientTest`) — `BUILD SUCCESS`
+- `flotte-service`: **35 tests, 0 failures, 0 errors, 0 skipped** — `BUILD SUCCESS`
+- `gps-simulator`: **4 tests, 0 failures, 0 errors, 0 skipped** — `BUILD SUCCESS`
+- `reservation-grpc-client`: **9 tests, 0 failures, 0 errors, 0 skipped** — `BUILD SUCCESS`
 
 Commands:
 ```bash
-# permis-service
+# permis-service (JDK 17)
 cd permis-service
 ./mvnw clean test    # Windows: .\mvnw.cmd clean test
 
-# reservation-service
+# reservation-service (JDK 17 + Docker for Testcontainers)
 cd reservation-service
 ./mvnw clean test    # Windows: .\mvnw.cmd clean test
+
+# gRPC modules (flotte-service, gps-simulator, reservation-grpc-client)
+mvn clean test
 ```
 
-## Integration already verified (local)
-- `reservation-service` (default profile) + real `permis-service`:
-  - valid permit (`P-OK`) passes SOAP check (reservation then fails only because flotte is absent -> `503/504`, not `202/422`)
-  - expired permit -> `422`
-  - unknown permit -> `422`
-  - `permis-service` down -> `202 EN_ATTENTE_VERIFICATION`
-  - `PERMIS_DELAY_MS=3000` -> reservation returns `202 EN_ATTENTE_VERIFICATION` (timeout fallback)
+## Integration verified (Docker Compose, `SPRING_PROFILES_ACTIVE=default`)
+- Full stack (`permis-db`, `permis-service`, `reservation-db`, `flotte-service`, `reservation-service`) running on `reservation-net`:
+  - Valid permit (`P-OK`) + available vehicle (`VH-101`) => `201 CONFIRMEE`
+  - Unavailable vehicle in `flotte-service` (`VH-102` blocked) => `409 Conflict`; unknown vehicle (`VH-404`) => `404`
+  - Expired / unknown permit => `422`
+  - `permis-service` down => `202 EN_ATTENTE_VERIFICATION` (fallback)
+  - `flotte-service` down => `504` (`DEADLINE_EXCEEDED`)
+  - Cancellation `PATCH /api/v1/reservations/{id}` => `200 ANNULEE`
+  - History order `GET /api/v1/clients/{id}/reservations` => newest first
+  - `gps-simulator` container => streams telemetry to `flotte-service:9090` over `reservation-net`
 
 ## How to run
 
-### permis-service (local)
+### Full stack (Docker Compose on `reservation-net`)
 ```bash
-cd permis-service
 docker compose up -d --build
-# health: http://localhost:8081/actuator/health
-# wsdl:   http://localhost:8081/ws/permis.wsdl
+# reservation-service API: http://localhost:8080 (override with RESERVATION_HOST_PORT=8088 if 8080 is in use)
+# reservation-service health: http://localhost:8080/actuator/health
+# reservation-service Swagger: http://localhost:8080/swagger-ui.html
+# permis-service health/WSDL: http://localhost:8081/actuator/health , http://localhost:8081/ws/permis.wsdl
+# flotte-service gRPC: localhost:9090
 ```
 
-### reservation-service (local, stub mode)
+Run the software GPS simulator container on `reservation-net`:
 ```bash
-cd reservation-service
-docker compose up --build
-# API:    http://localhost:8080
-# health: http://localhost:8080/actuator/health
+docker compose --profile simulator run --rm gps-simulator
 ```
 
-### reservation-service (real permis, no flotte yet)
-Run `permis-service`, then start reservation-service with:
-- `SPRING_PROFILES_ACTIVE=default`
-- `PERMIS_URL=http://localhost:8081/ws` (or `http://host.docker.internal:8081/ws` from container)
+Stop and clean up containers and volumes:
+```bash
+docker compose --profile simulator down -v
+```
 
-## For the gRPC (`flotte-service`) member — contract to align with
+### Individual services (local)
+```bash
+cd permis-service && docker compose up -d --build
+cd reservation-service && docker compose up --build
+mvn -pl flotte-service exec:java
+```
 
-`reservation-service` already contains a gRPC client (`default` profile). Until the official `.proto` is provided, it uses a hand-written wire mapping, so the gRPC service should align with this (or we update the client when the proto is final).
+## gRPC Contract (`flotte.proto`)
 
-**Expected config (reservation-service):**
-- `FLOTTE_HOST` (default `localhost`)
+`reservation-service` uses generated stubs from `reservation-service/src/main/proto/flotte.proto` (matching `flotte-service/src/main/proto/flotte.proto`):
+
+- `FLOTTE_HOST` (default `localhost`, Docker: `flotte-service`)
 - `FLOTTE_PORT` (default `9090`)
 - `FLOTTE_DEADLINE_MS` (default `2000`)
-- `FLOTTE_SERVICE_NAME` (default `flotte.FlotteService`)
+- `FLOTTE_SERVICE_NAME` (`com.locadrive.flotte.grpc.FlotteService`)
+- Unary RPCs used by `reservation-service`:
+  - `VerifierDisponibilite(vehicule_id, date_debut, date_fin)` -> `(vehicule_id, disponible, message)`
+  - `BloquerVehicule(vehicule_id, date_debut, date_fin, reservation_id)` -> `(success, message)`
 
-**Expected methods (current client mapping):**
-- `VerifierDisponibilite`
-- `BloquerVehicule`
-
-**Request fields (protobuf wire, current mapping):**
-- field 1 = `vehiculeId` (string)
-- field 2 = `dateDebut` (string, ISO `yyyy-MM-dd`)
-- field 3 = `dateFin` (string, ISO `yyyy-MM-dd`)
-
-**Response field (current mapping):**
-- field 1 = boolean result (`true` = available/blocked OK, `false` = unavailable/refused)
-
-> If the final `.proto` differs (names/types/package), update `reservation-service` gRPC client/mapping and tests accordingly.
-
-## Known gaps / next work
-- Implement `flotte-service` (gRPC) and provide the official `.proto`.
-- End-to-end test with real flotte + real permis together.
-- Reservation pending-verification reconciliation (reservations left `EN_ATTENTE_VERIFICATION` when permis was unavailable) is not implemented.
-- No compensation/release call to flotte if DB save fails after blocking, and cancellation does not release vehicle in flotte (current reservation-service behavior).
-- Docker compose "all services together" file/network alignment (ports/names) when flotte-service is added.
+## Known notes
+- Reservation pending-verification reconciliation (`EN_ATTENTE_VERIFICATION` when `permis-service` was unavailable) is not implemented.
+- Cancellation does not release blocks in `flotte-service` (contract defines the 4 required RPCs only).

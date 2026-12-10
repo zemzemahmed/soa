@@ -45,7 +45,7 @@ flotte:
   host: ${FLOTTE_HOST:localhost}
   port: ${FLOTTE_PORT:9090}
   deadline-ms: ${FLOTTE_DEADLINE_MS:2000}
-  service-name: ${FLOTTE_SERVICE_NAME:flotte.FlotteService}
+  service-name: ${FLOTTE_SERVICE_NAME:com.locadrive.flotte.grpc.FlotteService}
 
 resilience4j:
   circuitbreaker:

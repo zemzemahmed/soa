@@ -17,6 +17,7 @@ public class GrpcClientConfig {
     public ManagedChannel flotteChannel(FlotteProperties properties) {
         return ManagedChannelBuilder.forAddress(properties.host(), properties.port())
                 .usePlaintext()
+                .disableRetry()
                 .build();
     }
 }

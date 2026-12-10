@@ -95,7 +95,7 @@ curl -i -X POST http://localhost:8080/api/v1/clients \
 # Create a reservation
 curl -i -X POST http://localhost:8080/api/v1/reservations \
   -H 'Content-Type: application/json' \
-  -d '{"clientId":1,"vehiculeId":"V-1","dateDebut":"2026-12-01","dateFin":"2026-12-05"}'
+  -d '{"clientId":1,"vehiculeId":"VH-101","dateDebut":"2026-12-01","dateFin":"2026-12-05"}'
 
 # Read it / read the client history
 curl http://localhost:8080/api/v1/reservations/1
@@ -149,7 +149,7 @@ call is made.
 | `FLOTTE_HOST` | `localhost` | gRPC host |
 | `FLOTTE_PORT` | `9090` | gRPC port |
 | `FLOTTE_DEADLINE_MS` | `2000` | deadline for each unary gRPC call |
-| `FLOTTE_SERVICE_NAME` | `flotte.FlotteService` | fully qualified gRPC service name |
+| `FLOTTE_SERVICE_NAME` | `com.locadrive.flotte.grpc.FlotteService` | fully qualified gRPC service name |
 
 Resilience4j settings for the `permis` instance (timeout, exponential-backoff retry and circuit
 breaker) live in `src/main/resources/application.yml`. SOAP faults are deliberately not retried
@@ -174,18 +174,14 @@ as a non-root user.
 
 ## Downstream contracts
 
-The final generated SOAP (JAXB from `permis.xsd`/WSDL) and gRPC (protobuf from `flotte.proto`)
-classes are not checked in because the contract files have not been supplied yet. The real
-transports are isolated behind the two client interfaces:
-
 - `SoapPermisClient` uses a small DOM mapping with element names `VerifierPermis`, `numeroPermis`,
   `dateNaissance` and `valide`, and maps SOAP fault details `PermisExpireFault` /
   `PermisInconnuFault` to the corresponding exceptions.
-- `GrpcFlotteClient` uses unary `byte[]` method descriptors with protobuf fields
-  `1 = vehiculeId`, `2 = dateDebut`, `3 = dateFin` and response field `1 = bool`.
+- `GrpcFlotteClient` uses generated gRPC stubs compiled from `src/main/proto/flotte.proto`
+  (`com.locadrive.flotte.grpc.FlotteService`: `VerifierDisponibilite` and `BloquerVehicule`,
+  generating a UUID `reservation_id` per block request).
 
-When the contracts arrive, replace only these two classes (plus the generated sources) — the
-service, controllers, resilience policy and public API remain unchanged.
+The `FlotteClient` interface, service, controllers, resilience policy and public API remain unchanged.
 
 ## Tests
 
