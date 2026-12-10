@@ -3,11 +3,11 @@
 Implémentation Java 25 / Maven complète et autonome de l'architecture gRPC du projet **LocaDrive** (`flotte-service`, `gps-simulator`, `reservation-grpc-client`).
 
 Ce dépôt couvre exclusivement la couche gRPC :
-- Serveur gRPC central dans `flotte-service` (4 RPCs : Unary, Client Streaming, Server Streaming).
-- Contrat Protocol Buffers (`flotte-service/src/main/proto/flotte.proto`).
-- Client gRPC réutilisable `reservation-grpc-client` prêt à être intégré dans `reservation-service`.
-- Simulateur GPS logiciel `gps-simulator` (sans matériel physique).
-- Dépôts en mémoire thread-safe conçus par interfaces pour permettre une migration ultérieure vers PostgreSQL sans modifier ni le `.proto` ni la logique métier.
+- Serveur gRPC central dans `flotte-service` (5 RPCs : Unary `VerifierDisponibilite`, `BloquerVehicule`, `LibererVehicule`, Client Streaming `EnvoyerTelemetrie`, Server Streaming `SuivrePosition`).
+- Contrat Protocol Buffers (`flotte-service/src/main/proto/flotte.proto`, avec champ `double kilometrage`).
+- Client gRPC réutilisable `reservation-grpc-client` (cible Java 17) ; noter que `reservation-service` embarque également sa propre implémentation `GrpcFlotteClient` générée depuis le même `.proto`.
+- Simulateur GPS logiciel `gps-simulator` (sans matériel physique), avec mode synthétique et replay GPX sécurisé (`GPS_GPX_FILE` / `--gpx=`).
+- Double mode de persistance dans `flotte-service` : **PostgreSQL + Flyway + `btree_gist`** lorsque `DB_URL` est défini (`flotte-db` dans Docker Compose), avec repli automatique vers les dépôts en mémoire thread-safe lorsque `DB_URL` est absent (tests unitaires et exécution locale sans Docker).
 
 ---
 
@@ -41,11 +41,12 @@ Ce dépôt couvre exclusivement la couche gRPC :
 ### Patterns gRPC démontrés
 1. **Unary RPC** :
    - `VerifierDisponibilite(DisponibiliteRequest) -> DisponibiliteResponse`
-   - `BloquerVehicule(BloquerVehiculeRequest) -> BloquerVehiculeResponse`
+   - `BloquerVehicule(BloquerVehiculeRequest) -> BloquerVehiculeResponse` (atomique & idempotent par `reservation_id`)
+   - `LibererVehicule(LibererVehiculeRequest) -> LibererVehiculeResponse` (libération idempotente lors d'une annulation ou compensation)
 2. **Client Streaming RPC** :
-   - `EnvoyerTelemetrie(stream TelemetrieRequest) -> TelemetrieResponse`
+   - `EnvoyerTelemetrie(stream TelemetrieRequest) -> TelemetrieResponse` (coordonnées + `vitesse` + `kilometrage`)
 3. **Server Streaming RPC** :
-   - `SuivrePosition(SuivrePositionRequest) -> stream PositionResponse`
+   - `SuivrePosition(SuivrePositionRequest) -> stream PositionResponse` (incluant `kilometrage`)
 
 ---
 
@@ -65,16 +66,20 @@ SOA_PROJECT/ (com.locadrive:locadrive-grpc)
 │       │   │   ├── exception/                     # Exceptions métier
 │       │   │   ├── grpc/                          # FlotteServiceImpl & FlotteExceptionMapper
 │       │   │   ├── model/                         # Vehicle, VehicleStatus, ReservationBlock, VehiclePosition
-│       │   │   ├── repository/                    # Interfaces & implémentations InMemory*
-│       │   │   ├── server/FlotteGrpcServer.java   # Cycle de vie serveur Netty gRPC
+│       │   │   ├── repository/                    # Interfaces, InMemory* & Jdbc* + FlotteDataSourceFactory
+│       │   │   ├── server/FlotteGrpcServer.java   # Cycle de vie serveur Netty gRPC + sélection JDBC/InMemory
 │       │   │   └── service/                       # VehicleReservationService, TelemetryService, TelemetryHub, DateTimeParser
-│       │   └── resources/logback.xml
-│       └── test/java/com/locadrive/flotte/        # Tests unitaires, gRPC InProcess & intégration TCP
+│       │   └── resources/
+│       │       ├── db/migration/                  # Migrations Flyway (V1__init_flotte.sql, V2__add_kilometrage.sql)
+│       │       └── logback.xml
+│       └── test/java/com/locadrive/flotte/        # Tests unitaires, InProcess, TCP & Testcontainers PostgreSQL
 ├── gps-simulator/
 │   ├── pom.xml
+│   ├── Dockerfile                                 # Embarque /app/routes/sample-tunisia-route.gpx
 │   └── src/
-│       ├── main/java/com/locadrive/simulator/     # GpsSimulator, GpsSimulatorApplication, configs
-│       └── test/java/com/locadrive/simulator/     # Tests JUnit 5 du simulateur
+│       ├── main/java/com/locadrive/simulator/     # GpsSimulator, GpxRouteReader, GeoDistance, GpsSimulatorApplication
+│       ├── main/resources/sample-tunisia-route.gpx
+│       └── test/java/com/locadrive/simulator/     # Tests JUnit 5 du simulateur et du lecteur GPX
 ├── reservation-grpc-client/
 │   ├── pom.xml
 │   └── src/
@@ -105,7 +110,7 @@ Compiler tous les modules et générer les classes Java depuis `flotte.proto` :
 mvn clean compile
 ```
 
-Exécuter toute la suite de tests JUnit 5 gRPC (48 tests : 35 dans `flotte-service`, 4 dans `gps-simulator`, 9 dans `reservation-grpc-client`) :
+Exécuter toute la suite de tests JUnit 5 gRPC (65 tests : **46** dans `flotte-service` dont 4 tests PostgreSQL Testcontainers ignorés si Docker est absent, **9** dans `gps-simulator`, **10** dans `reservation-grpc-client`) :
 
 ```bash
 mvn test
@@ -169,11 +174,20 @@ mvn -pl gps-simulator exec:java "-Dexec.args=--vehicle=VH-102 --count=10 --inter
 ```
 
 Options disponibles pour `gps-simulator` :
-- `--host=localhost` / `--port=9090`
-- `--vehicles=VH-101,VH-102` (simulation simultanée de plusieurs véhicules)
-- `--count=15` (nombre de mesures)
-- `--interval=1000` (intervalle en ms)
+- `--host=localhost` / `--port=9090` (`FLOTTE_HOST` / `FLOTTE_PORT`)
+- `--vehicles=VH-101,VH-102` (`GPS_VEHICLES`, simulation simultanée de plusieurs véhicules)
+- `--count=15` (`GPS_COUNT`, nombre de mesures en mode synthétique)
+- `--interval=1000` (`GPS_INTERVAL_MS`, intervalle en ms)
 - `--lat=35.6781` / `--lon=10.0963` / `--speed=52.0`
+- `--gpx=<chemin.gpx>` (`GPS_GPX_FILE`) : active le mode replay GPX (lecteur XML JDK durci sans DOCTYPE/entités externes, calcul de vitesse et de `kilometrage` cumulé entre points `<trkpt>`).
+
+Exemple de replay GPX en local et en Docker :
+```bash
+mvn -pl gps-simulator exec:java "-Dexec.args=--vehicle=VH-102 --interval=500 --gpx=gps-simulator/src/main/resources/sample-tunisia-route.gpx"
+
+# Via Docker Compose (route embarquee dans /app/routes/sample-tunisia-route.gpx) :
+GPS_GPX_FILE=/app/routes/sample-tunisia-route.gpx GPS_INTERVAL_MS=500 docker compose --profile simulator run --rm gps-simulator
+```
 
 Le terminal affiche chaque mesure envoyée ainsi que le résumé final renvoyé par le serveur (`success`, `nombreMesuresRecues`, `message`).
 
@@ -241,10 +255,9 @@ try (ReservationFlotteGrpcClient client = new ReservationFlotteGrpcClient(config
 }
 ```
 
-### Migrer la persistance vers PostgreSQL
-Les couches transport (`FlotteServiceImpl`) et métier (`VehicleReservationService`, `TelemetryService`) dépendent uniquement des interfaces :
-- `com.locadrive.flotte.repository.VehicleRepository`
-- `com.locadrive.flotte.repository.ReservationBlockRepository`
-- `com.locadrive.flotte.repository.PositionRepository`
+### Mode persistance PostgreSQL (`DB_URL`, `DB_USER`, `DB_PASSWORD`)
+Les couches transport (`FlotteServiceImpl`) et métier (`VehicleReservationService`, `TelemetryService`) s'appuient uniquement sur les interfaces `VehicleRepository`, `ReservationBlockRepository` et `PositionRepository`.
+- Lorsque `DB_URL` (ou `-Dflotte.db.url`) est renseigné, `FlotteGrpcServer.createConfigured` démarre `HikariDataSource`, applique les migrations Flyway (`V1__init_flotte.sql`, `V2__add_kilometrage.sql`), active la contrainte d'exclusion PostgreSQL `btree_gist` sur `(vehicule_id, tstzrange(date_debut, date_fin, '[)'))`, et stocke les dernières positions + `kilometrage` dans `vehicle_positions`.
+- Lorsque `DB_URL` est absent, le serveur bascule automatiquement sur les implémentations `InMemory*` (aucune base de données requise pour les tests unitaires).
 
-Il suffit d'injecter des implémentations JDBC/JPA PostgreSQL dans `FlotteGrpcServer` sans modifier `flotte.proto` ni les services métier.
+Dans le `docker-compose.yml` racine, `flotte-service` est câblé sur `flotte-db` (`postgres:16-alpine`) avec `DB_URL=jdbc:postgresql://flotte-db:5432/flotte`.
