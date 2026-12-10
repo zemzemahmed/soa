@@ -14,6 +14,9 @@ service FlotteService {
   // Unary RPC : bloque atomiquement un vehicule pour une reservation (idempotent via reservation_id).
   rpc BloquerVehicule(BloquerVehiculeRequest) returns (BloquerVehiculeResponse);
 
+  // Unary RPC : libere les blocs d'un vehicule pour une periode donnee (idempotent).
+  rpc LibererVehicule(LibererVehiculeRequest) returns (LibererVehiculeResponse);
+
   // Client Streaming RPC : recoit un flux continu de mesures GPS simulees.
   rpc EnvoyerTelemetrie(stream TelemetrieRequest) returns (TelemetrieResponse);
 
@@ -43,6 +46,19 @@ message BloquerVehiculeRequest {
 message BloquerVehiculeResponse {
   bool success = 1;
   string message = 2;
+}
+
+message LibererVehiculeRequest {
+  string vehicule_id = 1;
+  string date_debut = 2;
+  string date_fin = 3;
+  string reservation_id = 4;
+}
+
+message LibererVehiculeResponse {
+  bool success = 1;
+  string message = 2;
+  int32 blocs_liberes = 3;
 }
 
 message TelemetrieRequest {

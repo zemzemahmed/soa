@@ -5,6 +5,8 @@ import com.locadrive.flotte.grpc.BloquerVehiculeResponse;
 import com.locadrive.flotte.grpc.DisponibiliteRequest;
 import com.locadrive.flotte.grpc.DisponibiliteResponse;
 import com.locadrive.flotte.grpc.FlotteServiceGrpc;
+import com.locadrive.flotte.grpc.LibererVehiculeRequest;
+import com.locadrive.flotte.grpc.LibererVehiculeResponse;
 import io.grpc.Grpc;
 import io.grpc.InsecureChannelCredentials;
 import io.grpc.ManagedChannel;
@@ -133,6 +135,47 @@ public class ReservationFlotteGrpcClient implements AutoCloseable {
             return new BlockResult(response.getSuccess(), response.getMessage());
         } catch (StatusRuntimeException ex) {
             throw translateException("BloquerVehicule", ex);
+        }
+    }
+
+    /**
+     * Calls {@code FlotteService.LibererVehicule} using the configured default deadline.
+     */
+    public ReleaseResult libererVehicule(
+            String vehiculeId,
+            String dateDebut,
+            String dateFin,
+            String reservationId) {
+        return libererVehicule(vehiculeId, dateDebut, dateFin, reservationId, defaultDeadline);
+    }
+
+    /**
+     * Calls {@code FlotteService.LibererVehicule} with an explicit per-call deadline.
+     */
+    public ReleaseResult libererVehicule(
+            String vehiculeId,
+            String dateDebut,
+            String dateFin,
+            String reservationId,
+            Duration deadline) {
+        requireNonNullArg(vehiculeId, "vehiculeId");
+        requireNonNullArg(dateDebut, "dateDebut");
+        requireNonNullArg(dateFin, "dateFin");
+        Duration effectiveDeadline = validatePositive(deadline, "deadline");
+
+        LibererVehiculeRequest request = LibererVehiculeRequest.newBuilder()
+                .setVehiculeId(vehiculeId)
+                .setDateDebut(dateDebut)
+                .setDateFin(dateFin)
+                .setReservationId(reservationId == null ? "" : reservationId)
+                .build();
+
+        try {
+            LibererVehiculeResponse response = newBlockingStubWithDeadline(effectiveDeadline)
+                    .libererVehicule(request);
+            return new ReleaseResult(response.getSuccess(), response.getMessage(), response.getBlocsLiberes());
+        } catch (StatusRuntimeException ex) {
+            throw translateException("LibererVehicule", ex);
         }
     }
 

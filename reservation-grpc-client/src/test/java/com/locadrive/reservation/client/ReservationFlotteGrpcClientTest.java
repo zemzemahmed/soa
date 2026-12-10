@@ -5,6 +5,8 @@ import com.locadrive.flotte.grpc.BloquerVehiculeResponse;
 import com.locadrive.flotte.grpc.DisponibiliteRequest;
 import com.locadrive.flotte.grpc.DisponibiliteResponse;
 import com.locadrive.flotte.grpc.FlotteServiceGrpc;
+import com.locadrive.flotte.grpc.LibererVehiculeRequest;
+import com.locadrive.flotte.grpc.LibererVehiculeResponse;
 import io.grpc.ManagedChannel;
 import io.grpc.Server;
 import io.grpc.Status;
@@ -90,6 +92,22 @@ class ReservationFlotteGrpcClientTest {
                 responseObserver.onNext(BloquerVehiculeResponse.newBuilder()
                         .setSuccess(true)
                         .setMessage("Bloque pour " + request.getReservationId())
+                        .build());
+                responseObserver.onCompleted();
+            }
+
+            @Override
+            public void libererVehicule(
+                    LibererVehiculeRequest request,
+                    StreamObserver<LibererVehiculeResponse> responseObserver) {
+                if ("VH-404".equals(request.getVehiculeId())) {
+                    responseObserver.onError(Status.NOT_FOUND.withDescription("Unknown vehicle").asRuntimeException());
+                    return;
+                }
+                responseObserver.onNext(LibererVehiculeResponse.newBuilder()
+                        .setSuccess(true)
+                        .setBlocsLiberes(1)
+                        .setMessage("Libere")
                         .build());
                 responseObserver.onCompleted();
             }
@@ -206,5 +224,12 @@ class ReservationFlotteGrpcClientTest {
         FlotteClientException ex = assertThrows(FlotteClientException.class,
                 () -> client.bloquerVehicule("VH-101", "2026-12-10", "2026-12-12", null));
         assertEquals(FlotteClientErrorType.INVALID_REQUEST, ex.getErrorType());
+    }
+
+    @Test
+    void shouldReleaseVehicleSuccessfully() {
+        ReleaseResult res = client.libererVehicule("VH-101", "2026-12-10", "2026-12-12", "RES-1");
+        assertTrue(res.success());
+        assertEquals(1, res.blocsLiberes());
     }
 }

@@ -36,4 +36,9 @@ public interface ReservationBlockRepository {
      * Atomically verifies idempotency and non-overlap, then persists the block if valid.
      */
     BlockAttemptResult createBlockAtomically(ReservationBlock candidate);
+
+    /**
+     * Atomically releases block(s) matching the vehicle and exact period (and optional reservationId).
+     */
+    int releaseBlocks(String vehiculeId, Instant dateDebut, Instant dateFin, String reservationId);
 }

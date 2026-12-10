@@ -103,4 +103,37 @@ class VehicleReservationServiceTest {
         assertEquals(List.of("RES-BASE"),
                 blockRepository.findByVehiculeId("VH-103").stream().map(b -> b.reservationId()).toList());
     }
+
+    @Test
+    void shouldReleaseBlockIdempotentlyAndFilterByReservationIdWhenProvided() {
+        service.bloquerVehicule("VH-101", "2026-12-10", "2026-12-12", "RES-REL-1");
+
+        // Mismatched reservationId does not release
+        VehicleReservationService.ReleaseDecision mismatch = service.libererVehicule(
+                "VH-101", "2026-12-10", "2026-12-12", "RES-OTHER");
+        assertTrue(mismatch.success());
+        assertEquals(0, mismatch.blocsLiberes());
+        assertFalse(service.verifierDisponibilite("VH-101", "2026-12-10", "2026-12-12").disponible());
+
+        // Matching reservationId (or empty reservationId) releases cleanly
+        VehicleReservationService.ReleaseDecision released = service.libererVehicule(
+                "VH-101", "2026-12-10", "2026-12-12", "RES-REL-1");
+        assertTrue(released.success());
+        assertEquals(1, released.blocsLiberes());
+        assertTrue(service.verifierDisponibilite("VH-101", "2026-12-10", "2026-12-12").disponible());
+
+        // Releasing again is idempotent
+        VehicleReservationService.ReleaseDecision second = service.libererVehicule(
+                "VH-101", "2026-12-10", "2026-12-12", "RES-REL-1");
+        assertTrue(second.success());
+        assertEquals(0, second.blocsLiberes());
+    }
+
+    @Test
+    void libererVehiculeShouldValidateInputsAndUnknownVehicle() {
+        assertThrows(VehicleNotFoundException.class,
+                () -> service.libererVehicule("VH-UNKNOWN", "2026-12-10", "2026-12-12", ""));
+        assertThrows(InvalidFlotteRequestException.class,
+                () -> service.libererVehicule("VH-101", "2026-12-12", "2026-12-10", ""));
+    }
 }

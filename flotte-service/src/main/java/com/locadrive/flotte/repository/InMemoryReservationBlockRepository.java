@@ -4,6 +4,7 @@ import com.locadrive.flotte.model.ReservationBlock;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -104,6 +105,42 @@ public class InMemoryReservationBlockRepository implements ReservationBlockRepos
                     Outcome.CREATED,
                     candidate,
                     "Vehicule " + candidate.vehiculeId() + " bloque pour la reservation " + candidate.reservationId());
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    @Override
+    public int releaseBlocks(String vehiculeId, Instant dateDebut, Instant dateFin, String reservationId) {
+        Objects.requireNonNull(vehiculeId, "vehiculeId must not be null");
+        Objects.requireNonNull(dateDebut, "dateDebut must not be null");
+        Objects.requireNonNull(dateFin, "dateFin must not be null");
+
+        String filterReservationId = (reservationId == null || reservationId.isBlank())
+                ? null
+                : reservationId.trim();
+
+        ReentrantLock lock = lockFor(vehiculeId);
+        lock.lock();
+        try {
+            List<ReservationBlock> vehicleBlocks = blocksByVehicle.get(vehiculeId);
+            if (vehicleBlocks == null || vehicleBlocks.isEmpty()) {
+                return 0;
+            }
+            int released = 0;
+            Iterator<ReservationBlock> iterator = vehicleBlocks.iterator();
+            while (iterator.hasNext()) {
+                ReservationBlock block = iterator.next();
+                boolean periodMatches = block.dateDebut().equals(dateDebut) && block.dateFin().equals(dateFin);
+                boolean reservationMatches = filterReservationId == null
+                        || block.reservationId().equals(filterReservationId);
+                if (periodMatches && reservationMatches) {
+                    iterator.remove();
+                    blocksByReservationId.remove(block.reservationId(), block);
+                    released++;
+                }
+            }
+            return released;
         } finally {
             lock.unlock();
         }

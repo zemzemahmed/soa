@@ -113,6 +113,40 @@ public class VehicleReservationService {
         return result;
     }
 
+    /**
+     * Domain outcome of releasing vehicle reservation blocks.
+     */
+    public record ReleaseDecision(boolean success, int blocsLiberes, String message) {
+    }
+
+    /**
+     * Idempotently releases reservation block(s) matching the vehicle and exact period
+     * (and reservationId if non-blank).
+     */
+    public ReleaseDecision libererVehicule(
+            String vehiculeId,
+            String dateDebutRaw,
+            String dateFinRaw,
+            String reservationId) {
+        String cleanVehicleId = requireNonBlank(vehiculeId, "vehiculeId");
+        DateTimeParser.DateRange range = DateTimeParser.parseAndValidateRange(dateDebutRaw, dateFinRaw);
+
+        vehicleRepository.findById(cleanVehicleId)
+                .orElseThrow(() -> new VehicleNotFoundException(cleanVehicleId));
+
+        int released = reservationBlockRepository.releaseBlocks(
+                cleanVehicleId, range.start(), range.end(), reservationId);
+
+        String message = released > 0
+                ? "Vehicule " + cleanVehicleId + " libere (" + released + " bloc(s) supprime(s))"
+                : "Aucun bloc correspondant a liberer pour le vehicule " + cleanVehicleId + " (idempotent)";
+        log.info("Liberation vehicule={} [{} -> {}], reservation={} : blocsLiberes={}",
+                cleanVehicleId, range.start(), range.end(),
+                (reservationId == null || reservationId.isBlank()) ? "<periode>" : reservationId.trim(),
+                released);
+        return new ReleaseDecision(true, released, message);
+    }
+
     private static String requireNonBlank(String value, String fieldName) {
         if (value == null || value.isBlank()) {
             throw new InvalidFlotteRequestException("Le champ " + fieldName + " est obligatoire");

@@ -5,6 +5,8 @@ import com.locadrive.flotte.grpc.BloquerVehiculeResponse;
 import com.locadrive.flotte.grpc.DisponibiliteRequest;
 import com.locadrive.flotte.grpc.DisponibiliteResponse;
 import com.locadrive.flotte.grpc.FlotteServiceGrpc;
+import com.locadrive.flotte.grpc.LibererVehiculeRequest;
+import com.locadrive.flotte.grpc.LibererVehiculeResponse;
 import com.localdrive.reservation.config.FlotteProperties;
 import io.grpc.Channel;
 import io.grpc.ManagedChannel;
@@ -78,6 +80,27 @@ public class GrpcFlotteClient implements FlotteClient {
             }
         } catch (StatusRuntimeException ex) {
             throw mapException("BloquerVehicule", ex);
+        }
+    }
+
+    @Override
+    public void libererVehicule(String vehiculeId, LocalDate dateDebut, LocalDate dateFin) {
+        LibererVehiculeRequest request = LibererVehiculeRequest.newBuilder()
+                .setVehiculeId(vehiculeId == null ? "" : vehiculeId)
+                .setDateDebut(dateDebut == null ? "" : dateDebut.toString())
+                .setDateFin(dateFin == null ? "" : dateFin.toString())
+                .build();
+
+        try {
+            LibererVehiculeResponse response = newStubWithDeadline().libererVehicule(request);
+            if (!response.getSuccess()) {
+                throw new FlotteUnavailableException(
+                        response.getMessage().isBlank()
+                                ? "Vehicle could not be released in flotte-service"
+                                : response.getMessage());
+            }
+        } catch (StatusRuntimeException ex) {
+            throw mapException("LibererVehicule", ex);
         }
     }
 

@@ -262,4 +262,130 @@ class FlotteUnaryRpcTest {
             brokenServer.shutdownNow().awaitTermination(2, TimeUnit.SECONDS);
         }
     }
+
+    @Test
+    void libererVehiculeShouldReleaseExistingBlockIdempotentlyAndAllowRebooking() {
+        blockingStub.bloquerVehicule(BloquerVehiculeRequest.newBuilder()
+                .setVehiculeId("VH-101")
+                .setDateDebut("2026-12-10")
+                .setDateFin("2026-12-14")
+                .setReservationId("RES-LIB-1")
+                .build());
+        assertFalse(blockingStub.verifierDisponibilite(DisponibiliteRequest.newBuilder()
+                .setVehiculeId("VH-101")
+                .setDateDebut("2026-12-10")
+                .setDateFin("2026-12-14")
+                .build()).getDisponible());
+
+        LibererVehiculeResponse firstRelease = blockingStub.libererVehicule(
+                LibererVehiculeRequest.newBuilder()
+                        .setVehiculeId("VH-101")
+                        .setDateDebut("2026-12-10")
+                        .setDateFin("2026-12-14")
+                        .build());
+        assertTrue(firstRelease.getSuccess());
+        assertEquals(1, firstRelease.getBlocsLiberes());
+
+        // Second release is idempotent
+        LibererVehiculeResponse secondRelease = blockingStub.libererVehicule(
+                LibererVehiculeRequest.newBuilder()
+                        .setVehiculeId("VH-101")
+                        .setDateDebut("2026-12-10")
+                        .setDateFin("2026-12-14")
+                        .build());
+        assertTrue(secondRelease.getSuccess());
+        assertEquals(0, secondRelease.getBlocsLiberes());
+
+        // Rebook same vehicle and dates succeeds
+        BloquerVehiculeResponse rebooked = blockingStub.bloquerVehicule(
+                BloquerVehiculeRequest.newBuilder()
+                        .setVehiculeId("VH-101")
+                        .setDateDebut("2026-12-10")
+                        .setDateFin("2026-12-14")
+                        .setReservationId("RES-LIB-2")
+                        .build());
+        assertTrue(rebooked.getSuccess());
+    }
+
+    @Test
+    void libererVehiculeShouldHandleUnknownBlockUnknownVehicleAndInvalidDates() {
+        LibererVehiculeResponse unknownBlock = blockingStub.libererVehicule(
+                LibererVehiculeRequest.newBuilder()
+                        .setVehiculeId("VH-102")
+                        .setDateDebut("2026-12-20")
+                        .setDateFin("2026-12-22")
+                        .setReservationId("RES-NON-EXISTENT")
+                        .build());
+        assertTrue(unknownBlock.getSuccess());
+        assertEquals(0, unknownBlock.getBlocsLiberes());
+
+        StatusRuntimeException notFound = assertThrows(StatusRuntimeException.class,
+                () -> blockingStub.libererVehicule(LibererVehiculeRequest.newBuilder()
+                        .setVehiculeId("VH-999")
+                        .setDateDebut("2026-12-20")
+                        .setDateFin("2026-12-22")
+                        .build()));
+        assertEquals(Status.Code.NOT_FOUND, notFound.getStatus().getCode());
+
+        StatusRuntimeException invalidDates = assertThrows(StatusRuntimeException.class,
+                () -> blockingStub.libererVehicule(LibererVehiculeRequest.newBuilder()
+                        .setVehiculeId("VH-101")
+                        .setDateDebut("2026-12-25")
+                        .setDateFin("2026-12-20")
+                        .build()));
+        assertEquals(Status.Code.INVALID_ARGUMENT, invalidDates.getStatus().getCode());
+    }
+
+    @Test
+    void libererVehiculeShouldRemainConsistentUnderConcurrentBlockAndRelease() throws Exception {
+        int cycles = 15;
+        CountDownLatch start = new CountDownLatch(1);
+        try (ExecutorService pool = Executors.newFixedThreadPool(4)) {
+            List<Future<?>> futures = new ArrayList<>();
+            for (int i = 0; i < cycles; i++) {
+                final String resId = "RES-RACE-" + i;
+                futures.add(pool.submit(() -> {
+                    start.await(5, TimeUnit.SECONDS);
+                    try {
+                        FlotteServiceGrpc.newBlockingStub(channel).bloquerVehicule(
+                                BloquerVehiculeRequest.newBuilder()
+                                        .setVehiculeId("VH-102")
+                                        .setDateDebut("2027-02-01")
+                                        .setDateFin("2027-02-05")
+                                        .setReservationId(resId)
+                                        .build());
+                    } catch (StatusRuntimeException ex) {
+                        assertEquals(Status.Code.FAILED_PRECONDITION, ex.getStatus().getCode());
+                    }
+                    return null;
+                }));
+                futures.add(pool.submit(() -> {
+                    start.await(5, TimeUnit.SECONDS);
+                    LibererVehiculeResponse resp = FlotteServiceGrpc.newBlockingStub(channel).libererVehicule(
+                            LibererVehiculeRequest.newBuilder()
+                                    .setVehiculeId("VH-102")
+                                    .setDateDebut("2027-02-01")
+                                    .setDateFin("2027-02-05")
+                                    .build());
+                    assertTrue(resp.getSuccess());
+                    return null;
+                }));
+            }
+            start.countDown();
+            for (Future<?> f : futures) {
+                f.get(10, TimeUnit.SECONDS);
+            }
+        }
+        // Final deterministic release leaves VH-102 guaranteed available
+        blockingStub.libererVehicule(LibererVehiculeRequest.newBuilder()
+                .setVehiculeId("VH-102")
+                .setDateDebut("2027-02-01")
+                .setDateFin("2027-02-05")
+                .build());
+        assertTrue(blockingStub.verifierDisponibilite(DisponibiliteRequest.newBuilder()
+                .setVehiculeId("VH-102")
+                .setDateDebut("2027-02-01")
+                .setDateFin("2027-02-05")
+                .build()).getDisponible());
+    }
 }

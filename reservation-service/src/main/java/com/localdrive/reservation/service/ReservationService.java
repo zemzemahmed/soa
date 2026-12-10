@@ -17,6 +17,8 @@ import com.localdrive.reservation.exception.ReservationConflictException;
 import com.localdrive.reservation.exception.ReservationNotFoundException;
 import com.localdrive.reservation.repository.ClientRepository;
 import com.localdrive.reservation.repository.ReservationRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -26,6 +28,8 @@ import java.time.Instant;
 @Service
 @Transactional(readOnly = true)
 public class ReservationService {
+
+    private static final Logger log = LoggerFactory.getLogger(ReservationService.class);
 
     private final ReservationRepository reservationRepository;
     private final ClientRepository clientRepository;
@@ -67,7 +71,17 @@ public class ReservationService {
         }
         flotteClient.bloquerVehicule(request.vehiculeId(), request.dateDebut(), request.dateFin());
 
-        return new ReservationCreation(save(request, StatutReservation.CONFIRMEE), false);
+        try {
+            return new ReservationCreation(save(request, StatutReservation.CONFIRMEE), false);
+        } catch (RuntimeException ex) {
+            try {
+                flotteClient.libererVehicule(request.vehiculeId(), request.dateDebut(), request.dateFin());
+            } catch (RuntimeException releaseEx) {
+                log.warn("Best-effort flotte release failed after DB save failure for vehicle {}: {}",
+                        request.vehiculeId(), releaseEx.getMessage(), releaseEx);
+            }
+            throw ex;
+        }
     }
 
     @Transactional(readOnly = true)
@@ -81,6 +95,15 @@ public class ReservationService {
             throw new IllegalArgumentException("Only ANNULEE is accepted when cancelling a reservation");
         }
         Reservation reservation = findReservation(id);
+        if (reservation.getStatut() == StatutReservation.ANNULEE) {
+            return ReservationResponse.from(reservation);
+        }
+        if (reservation.getStatut() == StatutReservation.CONFIRMEE) {
+            flotteClient.libererVehicule(
+                    reservation.getVehiculeId(),
+                    reservation.getDateDebut(),
+                    reservation.getDateFin());
+        }
         reservation.setStatut(StatutReservation.ANNULEE);
         return ReservationResponse.from(reservationRepository.saveAndFlush(reservation));
     }

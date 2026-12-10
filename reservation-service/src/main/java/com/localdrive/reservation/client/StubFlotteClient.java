@@ -37,4 +37,9 @@ public class StubFlotteClient implements FlotteClient {
     public void bloquerVehicule(String vehiculeId, LocalDate dateDebut, LocalDate dateFin) {
         // The stub does not need to keep state: the reservations table is the source of truth.
     }
+
+    @Override
+    public void libererVehicule(String vehiculeId, LocalDate dateDebut, LocalDate dateFin) {
+        // No-op for stub profile.
+    }
 }

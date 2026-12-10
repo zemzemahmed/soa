@@ -11,4 +11,6 @@ public interface FlotteClient {
     boolean verifierDisponibilite(String vehiculeId, LocalDate dateDebut, LocalDate dateFin);
 
     void bloquerVehicule(String vehiculeId, LocalDate dateDebut, LocalDate dateFin);
+
+    void libererVehicule(String vehiculeId, LocalDate dateDebut, LocalDate dateFin);
 }

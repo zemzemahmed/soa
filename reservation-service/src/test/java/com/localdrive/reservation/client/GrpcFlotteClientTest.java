@@ -5,6 +5,8 @@ import com.locadrive.flotte.grpc.BloquerVehiculeResponse;
 import com.locadrive.flotte.grpc.DisponibiliteRequest;
 import com.locadrive.flotte.grpc.DisponibiliteResponse;
 import com.locadrive.flotte.grpc.FlotteServiceGrpc;
+import com.locadrive.flotte.grpc.LibererVehiculeRequest;
+import com.locadrive.flotte.grpc.LibererVehiculeResponse;
 import io.grpc.ManagedChannel;
 import io.grpc.Server;
 import io.grpc.Status;
@@ -28,10 +30,12 @@ class GrpcFlotteClientTest {
     private ManagedChannel channel;
     private GrpcFlotteClient client;
     private AtomicReference<BloquerVehiculeRequest> lastBlockRequest;
+    private AtomicReference<LibererVehiculeRequest> lastReleaseRequest;
 
     @BeforeEach
     void setUp() throws Exception {
         lastBlockRequest = new AtomicReference<>();
+        lastReleaseRequest = new AtomicReference<>();
         String serverName = InProcessServerBuilder.generateName();
 
         FlotteServiceGrpc.FlotteServiceImplBase fakeFlotte = new FlotteServiceGrpc.FlotteServiceImplBase() {
@@ -94,6 +98,30 @@ class GrpcFlotteClientTest {
                         .build());
                 responseObserver.onCompleted();
             }
+
+            @Override
+            public void libererVehicule(
+                    LibererVehiculeRequest request,
+                    StreamObserver<LibererVehiculeResponse> responseObserver) {
+                lastReleaseRequest.set(request);
+                if ("VH-DOWN".equals(request.getVehiculeId())) {
+                    responseObserver.onError(Status.UNAVAILABLE.withDescription("flotte down").asRuntimeException());
+                    return;
+                }
+                if ("VH-TIMEOUT".equals(request.getVehiculeId())) {
+                    try {
+                        Thread.sleep(300);
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    }
+                }
+                responseObserver.onNext(LibererVehiculeResponse.newBuilder()
+                        .setSuccess(true)
+                        .setBlocsLiberes(1)
+                        .setMessage("Released")
+                        .build());
+                responseObserver.onCompleted();
+            }
         };
 
         server = InProcessServerBuilder.forName(serverName)
@@ -140,6 +168,24 @@ class GrpcFlotteClientTest {
                 .isInstanceOf(VehiculeIndisponibleException.class);
 
         assertThatThrownBy(() -> client.verifierDisponibilite(
+                "VH-TIMEOUT", LocalDate.of(2026, 12, 20), LocalDate.of(2026, 12, 22)))
+                .isInstanceOf(FlotteTimeoutException.class);
+    }
+
+    @Test
+    void libererVehiculeSendsExpectedFieldsAndMapsErrors() {
+        client.libererVehicule("VH-101", LocalDate.of(2026, 12, 20), LocalDate.of(2026, 12, 22));
+        LibererVehiculeRequest sent = lastReleaseRequest.get();
+        assertThat(sent).isNotNull();
+        assertThat(sent.getVehiculeId()).isEqualTo("VH-101");
+        assertThat(sent.getDateDebut()).isEqualTo("2026-12-20");
+        assertThat(sent.getDateFin()).isEqualTo("2026-12-22");
+
+        assertThatThrownBy(() -> client.libererVehicule(
+                "VH-DOWN", LocalDate.of(2026, 12, 20), LocalDate.of(2026, 12, 22)))
+                .isInstanceOf(FlotteUnavailableException.class);
+
+        assertThatThrownBy(() -> client.libererVehicule(
                 "VH-TIMEOUT", LocalDate.of(2026, 12, 20), LocalDate.of(2026, 12, 22)))
                 .isInstanceOf(FlotteTimeoutException.class);
     }

@@ -1,6 +1,7 @@
 package com.localdrive.reservation.service;
 
 import com.localdrive.reservation.client.FlotteClient;
+import com.localdrive.reservation.client.FlotteUnavailableException;
 import com.localdrive.reservation.client.PermisResult;
 import com.localdrive.reservation.client.VehiculeIndisponibleException;
 import com.localdrive.reservation.dto.CancelRequest;
@@ -18,9 +19,11 @@ import com.localdrive.reservation.repository.ReservationRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.LocalDate;
@@ -30,6 +33,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -160,6 +165,61 @@ class ReservationServiceTest {
         var response = service.cancel(5L, new CancelRequest(StatutReservation.ANNULEE));
 
         assertThat(response.statut()).isEqualTo(StatutReservation.ANNULEE);
+        InOrder order = inOrder(flotteClient, reservationRepository);
+        order.verify(flotteClient).libererVehicule("V-1", START, END);
+        order.verify(reservationRepository).saveAndFlush(reservation);
+    }
+
+    @Test
+    void cancelPendingOrAlreadyCancelledDoesNotCallFlotte() {
+        Reservation pending = new Reservation(1L, "V-1", START, END, StatutReservation.EN_ATTENTE_VERIFICATION, null);
+        ReflectionTestUtils.setField(pending, "id", 6L);
+        when(reservationRepository.findById(6L)).thenReturn(Optional.of(pending));
+        when(reservationRepository.saveAndFlush(pending)).thenReturn(pending);
+
+        var pendingResponse = service.cancel(6L, new CancelRequest(StatutReservation.ANNULEE));
+        assertThat(pendingResponse.statut()).isEqualTo(StatutReservation.ANNULEE);
+
+        Reservation cancelled = new Reservation(1L, "V-1", START, END, StatutReservation.ANNULEE, null);
+        ReflectionTestUtils.setField(cancelled, "id", 7L);
+        when(reservationRepository.findById(7L)).thenReturn(Optional.of(cancelled));
+
+        var cancelledResponse = service.cancel(7L, new CancelRequest(StatutReservation.ANNULEE));
+        assertThat(cancelledResponse.statut()).isEqualTo(StatutReservation.ANNULEE);
+
+        verifyNoInteractions(flotteClient);
+    }
+
+    @Test
+    void cancelConfirmedLeavesStatusUnchangedWhenFlotteIsDown() {
+        Reservation reservation = new Reservation(1L, "V-1", START, END, StatutReservation.CONFIRMEE, null);
+        ReflectionTestUtils.setField(reservation, "id", 8L);
+        when(reservationRepository.findById(8L)).thenReturn(Optional.of(reservation));
+        doThrow(new FlotteUnavailableException("flotte down"))
+                .when(flotteClient).libererVehicule("V-1", START, END);
+
+        assertThatThrownBy(() -> service.cancel(8L, new CancelRequest(StatutReservation.ANNULEE)))
+                .isInstanceOf(FlotteUnavailableException.class);
+
+        assertThat(reservation.getStatut()).isEqualTo(StatutReservation.CONFIRMEE);
+        verify(reservationRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void saveFailureAfterBlockTriggersBestEffortReleaseAndRethrowsOriginalError() {
+        stubNoOverlap();
+        when(permisCheckService.verifier(any(), any())).thenReturn(PermisResult.accepted());
+        when(flotteClient.verifierDisponibilite("V-1", START, END)).thenReturn(true);
+        when(reservationRepository.saveAndFlush(any(Reservation.class)))
+                .thenThrow(new DataIntegrityViolationException("overlap constraint"));
+        doThrow(new FlotteUnavailableException("release also failed"))
+                .when(flotteClient).libererVehicule("V-1", START, END);
+
+        assertThatThrownBy(() -> service.create(request))
+                .isInstanceOf(ReservationConflictException.class);
+
+        verify(flotteClient).bloquerVehicule("V-1", START, END);
+        verify(flotteClient).libererVehicule("V-1", START, END);
     }
 
     private void stubNoOverlap() {

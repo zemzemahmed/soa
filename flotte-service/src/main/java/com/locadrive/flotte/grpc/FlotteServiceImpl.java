@@ -97,6 +97,39 @@ public class FlotteServiceImpl extends FlotteServiceGrpc.FlotteServiceImplBase {
     }
 
     @Override
+    public void libererVehicule(
+            LibererVehiculeRequest request,
+            StreamObserver<LibererVehiculeResponse> responseObserver) {
+        log.info("RPC LibererVehicule recu : vehicule={}, reservation={}, debut={}, fin={}",
+                request.getVehiculeId(), request.getReservationId(),
+                request.getDateDebut(), request.getDateFin());
+        try {
+            VehicleReservationService.ReleaseDecision decision = reservationService.libererVehicule(
+                    request.getVehiculeId(),
+                    request.getDateDebut(),
+                    request.getDateFin(),
+                    request.getReservationId());
+
+            if (Context.current().isCancelled()) {
+                log.warn("RPC LibererVehicule annule/deadline depassee avant reponse");
+                return;
+            }
+
+            LibererVehiculeResponse response = LibererVehiculeResponse.newBuilder()
+                    .setSuccess(decision.success())
+                    .setMessage(decision.message())
+                    .setBlocsLiberes(decision.blocsLiberes())
+                    .build();
+            responseObserver.onNext(response);
+            responseObserver.onCompleted();
+        } catch (Throwable ex) {
+            if (!Context.current().isCancelled()) {
+                responseObserver.onError(FlotteExceptionMapper.toStatusRuntimeException(ex));
+            }
+        }
+    }
+
+    @Override
     public StreamObserver<TelemetrieRequest> envoyerTelemetrie(
             StreamObserver<TelemetrieResponse> responseObserver) {
         log.info("Ouverture d'un flux client EnvoyerTelemetrie");
