@@ -56,7 +56,7 @@ class GrpcFlotteClientTest {
                     }
                     case "VH-TIMEOUT" -> {
                         try {
-                            Thread.sleep(300);
+                            Thread.sleep(800);
                         } catch (InterruptedException e) {
                             Thread.currentThread().interrupt();
                         }
@@ -110,7 +110,7 @@ class GrpcFlotteClientTest {
                 }
                 if ("VH-TIMEOUT".equals(request.getVehiculeId())) {
                     try {
-                        Thread.sleep(300);
+                        Thread.sleep(800);
                     } catch (InterruptedException e) {
                         Thread.currentThread().interrupt();
                     }
@@ -129,7 +129,7 @@ class GrpcFlotteClientTest {
                 .build()
                 .start();
         channel = InProcessChannelBuilder.forName(serverName).build();
-        client = new GrpcFlotteClient(channel, 100L);
+        client = new GrpcFlotteClient(channel, 300L);
     }
 
     @AfterEach
