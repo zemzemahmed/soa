@@ -18,6 +18,7 @@ WORKDIR /app
 RUN groupadd --system appuser && useradd --system --gid appuser appuser
 COPY --from=build /workspace/gps-simulator/target/gps-simulator-*.jar /app/app.jar
 COPY --from=build /workspace/gps-simulator/target/libs /app/libs
+COPY gps-simulator/src/main/resources/sample-tunisia-route.gpx /app/routes/sample-tunisia-route.gpx
 RUN chown -R appuser:appuser /app
 
 USER appuser

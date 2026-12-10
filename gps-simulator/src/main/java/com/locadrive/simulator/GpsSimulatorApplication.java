@@ -1,52 +1,100 @@
 package com.locadrive.simulator;
 
+import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 
 /**
  * CLI entrypoint for the software GPS simulator.
- * Supports simulating one or multiple vehicles with configurable count, interval, and starting coordinates.
+ * Supports simulating one or multiple vehicles with configurable count, interval, starting coordinates,
+ * or replaying a GPX track via {@code GPS_GPX_FILE} / {@code --gpx=}.
  */
 public final class GpsSimulatorApplication {
 
     private GpsSimulatorApplication() {
     }
 
-    public static void main(String[] args) {
+    public static void main(String[] args) throws Exception {
+        ResolvedOptions options = resolveOptions(args, System.getenv());
+        String host = options.host();
+        int port = options.port();
+        List<VehicleSimulationConfig> configs = buildConfigs(options);
+
+        System.out.printf("Demarrage du simulateur GPS -> %s:%d | vehicules=%s | mode=%s | intervalle=%dms%n",
+                host,
+                port,
+                options.vehicleIds(),
+                options.gpxFile().isBlank() ? "synthetique (" + options.count() + " mesures)" : "GPX (" + options.gpxFile() + ")",
+                options.intervalMs());
+
+        try (GpsSimulator simulator = new GpsSimulator(host, port)) {
+            List<SimulationResult> results = simulator.simulateVehicles(configs);
+            System.out.println("=== Resume simulation GPS ===");
+            for (SimulationResult result : results) {
+                System.out.printf("  - %s : success=%s, envoyees=%d, recuesServeur=%d, km=%.3f km, dernierePosition=(%.6f, %.6f)%n",
+                        result.vehiculeId(),
+                        result.success(),
+                        result.sentCount(),
+                        result.serverReceivedCount(),
+                        result.lastKilometrage(),
+                        result.lastLatitude(),
+                        result.lastLongitude());
+            }
+        }
+    }
+
+    record ResolvedOptions(
+            String host,
+            int port,
+            List<String> vehicleIds,
+            int count,
+            long intervalMs,
+            double startLat,
+            double startLon,
+            double baseSpeed,
+            String gpxFile) {
+    }
+
+    static ResolvedOptions resolveOptions(String[] args, Map<String, String> env) {
         String host = firstNonBlank(
                 System.getProperty("flotte.host"),
-                System.getenv("FLOTTE_HOST"),
+                env.get("FLOTTE_HOST"),
                 "localhost");
         int port = Integer.parseInt(firstNonBlank(
                 System.getProperty("flotte.port"),
-                System.getenv("FLOTTE_PORT"),
+                env.get("FLOTTE_PORT"),
                 "9090"));
         String vehiclesRaw = firstNonBlank(
                 System.getProperty("gps.vehicles"),
-                System.getenv("GPS_VEHICLES"),
+                env.get("GPS_VEHICLES"),
                 "VH-102");
         int count = Integer.parseInt(firstNonBlank(
                 System.getProperty("gps.count"),
-                System.getenv("GPS_COUNT"),
+                env.get("GPS_COUNT"),
                 String.valueOf(VehicleSimulationConfig.DEFAULT_MEASUREMENT_COUNT)));
         long intervalMs = Long.parseLong(firstNonBlank(
                 System.getProperty("gps.interval"),
-                System.getenv("GPS_INTERVAL_MS"),
+                env.get("GPS_INTERVAL_MS"),
                 String.valueOf(VehicleSimulationConfig.DEFAULT_INTERVAL.toMillis())));
         double startLat = Double.parseDouble(firstNonBlank(
                 System.getProperty("gps.lat"),
-                System.getenv("GPS_LAT"),
+                env.get("GPS_LAT"),
                 String.valueOf(VehicleSimulationConfig.DEFAULT_START_LATITUDE)));
         double startLon = Double.parseDouble(firstNonBlank(
                 System.getProperty("gps.lon"),
-                System.getenv("GPS_LON"),
+                env.get("GPS_LON"),
                 String.valueOf(VehicleSimulationConfig.DEFAULT_START_LONGITUDE)));
         double baseSpeed = Double.parseDouble(firstNonBlank(
                 System.getProperty("gps.speed"),
-                System.getenv("GPS_SPEED"),
+                env.get("GPS_SPEED"),
                 String.valueOf(VehicleSimulationConfig.DEFAULT_BASE_SPEED_KMH)));
+        String gpxFile = firstNonBlank(
+                System.getProperty("gps.gpx"),
+                env.get("GPS_GPX_FILE"),
+                "");
 
         if (args != null) {
             for (String arg : args) {
@@ -68,6 +116,8 @@ public final class GpsSimulatorApplication {
                     startLon = Double.parseDouble(arg.substring("--lon=".length()));
                 } else if (arg.startsWith("--speed=")) {
                     baseSpeed = Double.parseDouble(arg.substring("--speed=".length()));
+                } else if (arg.startsWith("--gpx=")) {
+                    gpxFile = arg.substring("--gpx=".length()).trim();
                 } else if (!arg.startsWith("--")) {
                     vehiclesRaw = arg;
                 }
@@ -81,39 +131,34 @@ public final class GpsSimulatorApplication {
         if (vehicleIds.isEmpty()) {
             throw new IllegalArgumentException("At least one vehicle ID must be specified");
         }
+        return new ResolvedOptions(host, port, vehicleIds, count, intervalMs, startLat, startLon, baseSpeed, gpxFile);
+    }
 
-        List<VehicleSimulationConfig> configs = new ArrayList<>(vehicleIds.size());
-        for (int i = 0; i < vehicleIds.size(); i++) {
+    static List<VehicleSimulationConfig> buildConfigs(ResolvedOptions options) throws Exception {
+        Duration interval = Duration.ofMillis(options.intervalMs());
+        List<VehicleSimulationConfig> configs = new ArrayList<>(options.vehicleIds().size());
+        if (!options.gpxFile().isBlank()) {
+            List<GpxRouteReader.GpxPoint> gpxPoints = GpxRouteReader.readTrackPoints(Path.of(options.gpxFile()));
+            for (String vehicleId : options.vehicleIds()) {
+                configs.add(VehicleSimulationConfig.forGpxRoute(vehicleId, interval, gpxPoints));
+            }
+            return configs;
+        }
+
+        for (int i = 0; i < options.vehicleIds().size(); i++) {
             double latOffset = i * 0.015;
             double lonOffset = i * 0.015;
             configs.add(new VehicleSimulationConfig(
-                    vehicleIds.get(i),
-                    count,
-                    Duration.ofMillis(intervalMs),
-                    startLat + latOffset,
-                    startLon + lonOffset,
-                    baseSpeed + (i * 5.0),
+                    options.vehicleIds().get(i),
+                    options.count(),
+                    interval,
+                    options.startLat() + latOffset,
+                    options.startLon() + lonOffset,
+                    options.baseSpeed() + (i * 5.0),
                     VehicleSimulationConfig.DEFAULT_LAT_STEP,
                     VehicleSimulationConfig.DEFAULT_LON_STEP));
         }
-
-        System.out.printf("Demarrage du simulateur GPS -> %s:%d | vehicules=%s | mesures=%d | intervalle=%dms%n",
-                host, port, vehicleIds, count, intervalMs);
-
-        try (GpsSimulator simulator = new GpsSimulator(host, port)) {
-            List<SimulationResult> results = simulator.simulateVehicles(configs);
-            System.out.println("=== Resume simulation GPS ===");
-            for (SimulationResult result : results) {
-                System.out.printf("  - %s : success=%s, envoyees=%d, recuesServeur=%d, km=%.3f km, dernierePosition=(%.6f, %.6f)%n",
-                        result.vehiculeId(),
-                        result.success(),
-                        result.sentCount(),
-                        result.serverReceivedCount(),
-                        result.lastKilometrage(),
-                        result.lastLatitude(),
-                        result.lastLongitude());
-            }
-        }
+        return configs;
     }
 
     private static String firstNonBlank(String... values) {

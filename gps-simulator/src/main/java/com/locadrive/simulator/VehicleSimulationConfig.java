@@ -1,10 +1,11 @@
 package com.locadrive.simulator;
 
 import java.time.Duration;
+import java.util.List;
 import java.util.Objects;
 
 /**
- * Configuration for simulating GPS telemetry of a single vehicle.
+ * Configuration for simulating GPS telemetry of a single vehicle, either synthetically or by GPX replay.
  */
 public record VehicleSimulationConfig(
         String vehiculeId,
@@ -15,7 +16,8 @@ public record VehicleSimulationConfig(
         double baseSpeedKmh,
         double latitudeStep,
         double longitudeStep,
-        double initialKilometrage) {
+        double initialKilometrage,
+        List<GpxRouteReader.GpxPoint> gpxRoute) {
 
     public static final int DEFAULT_MEASUREMENT_COUNT = 15;
     public static final Duration DEFAULT_INTERVAL = Duration.ofSeconds(1);
@@ -50,6 +52,7 @@ public record VehicleSimulationConfig(
         if (!Double.isFinite(initialKilometrage) || initialKilometrage < 0.0) {
             throw new IllegalArgumentException("initialKilometrage must be >= 0");
         }
+        gpxRoute = (gpxRoute == null || gpxRoute.isEmpty()) ? List.of() : List.copyOf(gpxRoute);
     }
 
     public VehicleSimulationConfig(
@@ -70,7 +73,65 @@ public record VehicleSimulationConfig(
                 baseSpeedKmh,
                 latitudeStep,
                 longitudeStep,
-                DEFAULT_INITIAL_KILOMETRAGE);
+                DEFAULT_INITIAL_KILOMETRAGE,
+                List.of());
+    }
+
+    public VehicleSimulationConfig(
+            String vehiculeId,
+            int measurementCount,
+            Duration interval,
+            double startLatitude,
+            double startLongitude,
+            double baseSpeedKmh,
+            double latitudeStep,
+            double longitudeStep,
+            double initialKilometrage) {
+        this(
+                vehiculeId,
+                measurementCount,
+                interval,
+                startLatitude,
+                startLongitude,
+                baseSpeedKmh,
+                latitudeStep,
+                longitudeStep,
+                initialKilometrage,
+                List.of());
+    }
+
+    public boolean hasGpxRoute() {
+        return !gpxRoute.isEmpty();
+    }
+
+    public static VehicleSimulationConfig forGpxRoute(
+            String vehiculeId,
+            Duration interval,
+            List<GpxRouteReader.GpxPoint> gpxRoute) {
+        return forGpxRoute(vehiculeId, interval, gpxRoute, DEFAULT_INITIAL_KILOMETRAGE);
+    }
+
+    public static VehicleSimulationConfig forGpxRoute(
+            String vehiculeId,
+            Duration interval,
+            List<GpxRouteReader.GpxPoint> gpxRoute,
+            double initialKilometrage) {
+        Objects.requireNonNull(gpxRoute, "gpxRoute must not be null");
+        if (gpxRoute.isEmpty()) {
+            throw new IllegalArgumentException("gpxRoute must contain at least one trackpoint");
+        }
+        GpxRouteReader.GpxPoint first = gpxRoute.getFirst();
+        return new VehicleSimulationConfig(
+                vehiculeId,
+                gpxRoute.size(),
+                interval,
+                first.latitude(),
+                first.longitude(),
+                DEFAULT_BASE_SPEED_KMH,
+                0.0,
+                0.0,
+                initialKilometrage,
+                gpxRoute);
     }
 
     public static VehicleSimulationConfig defaultsFor(String vehiculeId) {
@@ -83,6 +144,7 @@ public record VehicleSimulationConfig(
                 DEFAULT_BASE_SPEED_KMH,
                 DEFAULT_LAT_STEP,
                 DEFAULT_LON_STEP,
-                DEFAULT_INITIAL_KILOMETRAGE);
+                DEFAULT_INITIAL_KILOMETRAGE,
+                List.of());
     }
 }

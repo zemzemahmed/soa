@@ -92,25 +92,47 @@ public class GpsSimulator implements AutoCloseable {
 
         StreamObserver<TelemetrieRequest> requestObserver = asyncStub.envoyerTelemetrie(responseObserver);
 
-        double latitude = config.startLatitude();
-        double longitude = config.startLongitude();
-        double lastSpeed = config.baseSpeedKmh();
+        boolean gpxMode = config.hasGpxRoute();
+        List<GpxRouteReader.GpxPoint> gpxPoints = config.gpxRoute();
+        int totalSteps = gpxMode ? gpxPoints.size() : config.measurementCount();
+
+        double latitude = gpxMode ? gpxPoints.getFirst().latitude() : config.startLatitude();
+        double longitude = gpxMode ? gpxPoints.getFirst().longitude() : config.startLongitude();
+        double lastSpeed = gpxMode ? 0.0 : config.baseSpeedKmh();
         double kilometrage = config.initialKilometrage();
         long sentCount = 0;
 
         try {
-            for (int i = 0; i < config.measurementCount(); i++) {
+            for (int i = 0; i < totalSteps; i++) {
                 if (errorRef.get() != null || finishedLatch.getCount() == 0) {
                     break;
                 }
-                if (i > 0) {
-                    double prevLat = latitude;
-                    double prevLon = longitude;
-                    latitude = clampLatitude(latitude + config.latitudeStep());
-                    longitude = wrapLongitude(longitude + config.longitudeStep());
-                    kilometrage = roundKilometrage(kilometrage + GeoDistance.haversineKm(prevLat, prevLon, latitude, longitude));
+                if (gpxMode) {
+                    GpxRouteReader.GpxPoint point = gpxPoints.get(i);
+                    if (i == 0) {
+                        latitude = point.latitude();
+                        longitude = point.longitude();
+                        lastSpeed = 0.0;
+                    } else {
+                        double prevLat = latitude;
+                        double prevLon = longitude;
+                        latitude = point.latitude();
+                        longitude = point.longitude();
+                        double segmentKm = GeoDistance.haversineKm(prevLat, prevLon, latitude, longitude);
+                        kilometrage = roundKilometrage(kilometrage + segmentKm);
+                        lastSpeed = computeGpxSpeedKmh(segmentKm, config.interval());
+                    }
+                } else {
+                    if (i > 0) {
+                        double prevLat = latitude;
+                        double prevLon = longitude;
+                        latitude = clampLatitude(latitude + config.latitudeStep());
+                        longitude = wrapLongitude(longitude + config.longitudeStep());
+                        kilometrage = roundKilometrage(
+                                kilometrage + GeoDistance.haversineKm(prevLat, prevLon, latitude, longitude));
+                    }
+                    lastSpeed = computeRealisticSpeed(config.baseSpeedKmh(), i);
                 }
-                lastSpeed = computeRealisticSpeed(config.baseSpeedKmh(), i);
                 String timestamp = Instant.now().toString();
 
                 TelemetrieRequest measurement = TelemetrieRequest.newBuilder()
@@ -130,7 +152,7 @@ public class GpsSimulator implements AutoCloseable {
                 log.debug("Mesure envoyee : vehicule={}, seq={}, lat={}, lon={}, vitesse={}, km={}",
                         config.vehiculeId(), sentCount, latitude, longitude, lastSpeed, kilometrage);
 
-                if (i < config.measurementCount() - 1 && !config.interval().isZero()) {
+                if (i < totalSteps - 1 && !config.interval().isZero()) {
                     Thread.sleep(config.interval().toMillis());
                 }
             }
@@ -139,7 +161,7 @@ public class GpsSimulator implements AutoCloseable {
                 requestObserver.onCompleted();
             }
 
-            long waitSeconds = Math.max(10L, config.interval().toSeconds() * config.measurementCount() + 10L);
+            long waitSeconds = Math.max(10L, config.interval().toSeconds() * totalSteps + 10L);
             if (!finishedLatch.await(waitSeconds, TimeUnit.SECONDS)) {
                 requestObserver.onError(new RuntimeException("Timeout waiting for server telemetry summary"));
                 throw new GpsSimulationException(
@@ -227,6 +249,13 @@ public class GpsSimulator implements AutoCloseable {
             }
         }
         return results;
+    }
+
+    private static double computeGpxSpeedKmh(double distanceKm, Duration interval) {
+        long effectiveMillis = (interval == null || interval.isZero()) ? 1000L : interval.toMillis();
+        double hours = effectiveMillis / 3_600_000.0;
+        double speedKmh = distanceKm / hours;
+        return Math.round(Math.max(0.0, Math.min(130.0, speedKmh)) * 10.0) / 10.0;
     }
 
     private static double computeRealisticSpeed(double baseSpeedKmh, int stepIndex) {

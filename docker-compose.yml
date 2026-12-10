@@ -156,6 +156,7 @@ services:
       GPS_VEHICLES: ${GPS_VEHICLES:-VH-102}
       GPS_COUNT: ${GPS_COUNT:-15}
       GPS_INTERVAL_MS: ${GPS_INTERVAL_MS:-1000}
+      GPS_GPX_FILE: ${GPS_GPX_FILE:-}
     networks:
       - reservation-net
 

@@ -173,4 +173,45 @@ class GpsSimulatorTest {
         assertThrows(IllegalArgumentException.class, () ->
                 new VehicleSimulationConfig("VH-101", 5, Duration.ofMillis(10), 95.0, 10.0, 50.0, 0.0002, 0.0003));
     }
+
+    @Test
+    void shouldReplayGpxRouteComputingDistanceMileageAndSpeed() throws Exception {
+        List<GpxRouteReader.GpxPoint> gpxPoints;
+        try (var in = GpsSimulatorTest.class.getResourceAsStream("/sample-tunisia-route.gpx")) {
+            gpxPoints = GpxRouteReader.readTrackPoints(in);
+        }
+        VehicleSimulationConfig config = VehicleSimulationConfig.forGpxRoute(
+                "VH-102", Duration.ofMillis(1000), gpxPoints);
+
+        try (GpsSimulator simulator = new GpsSimulator(channel)) {
+            SimulationResult result = simulator.simulateVehicle(
+                    new VehicleSimulationConfig(
+                            config.vehiculeId(),
+                            config.measurementCount(),
+                            Duration.ofMillis(5),
+                            config.startLatitude(),
+                            config.startLongitude(),
+                            config.baseSpeedKmh(),
+                            0.0,
+                            0.0,
+                            0.0,
+                            gpxPoints),
+                    null);
+
+            assertTrue(result.success());
+            assertEquals(gpxPoints.size(), result.sentCount());
+            assertEquals(gpxPoints.size(), result.serverReceivedCount());
+            assertEquals(gpxPoints.size(), capturedRequests.size());
+            assertEquals(0.0, capturedRequests.getFirst().getKilometrage(), 1e-6);
+            assertEquals(0.0, capturedRequests.getFirst().getVitesse(), 1e-6);
+            for (int i = 0; i < gpxPoints.size(); i++) {
+                assertEquals(gpxPoints.get(i).latitude(), capturedRequests.get(i).getLatitude(), 1e-6);
+                assertEquals(gpxPoints.get(i).longitude(), capturedRequests.get(i).getLongitude(), 1e-6);
+                if (i > 0) {
+                    assertTrue(capturedRequests.get(i).getKilometrage() > capturedRequests.get(i - 1).getKilometrage());
+                    assertTrue(capturedRequests.get(i).getVitesse() > 0.0);
+                }
+            }
+        }
+    }
 }

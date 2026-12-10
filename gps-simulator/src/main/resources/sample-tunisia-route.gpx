@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" creator="LocaDrive-GPS-Simulator" xmlns="http://www.topografix.com/GPX/1/1">
+  <metadata>
+    <name>Tunis Centre - Avenue Habib Bourguiba vers Les Berges du Lac</name>
+  </metadata>
+  <trk>
+    <name>LocaDrive Sample Tunisia Route</name>
+    <trkseg>
+      <trkpt lat="36.799200" lon="10.180200"><ele>12</ele></trkpt>
+      <trkpt lat="36.799270" lon="10.180350"><ele>12</ele></trkpt>
+      <trkpt lat="36.799350" lon="10.180510"><ele>11</ele></trkpt>
+      <trkpt lat="36.799440" lon="10.180690"><ele>11</ele></trkpt>
+      <trkpt lat="36.799540" lon="10.180890"><ele>10</ele></trkpt>
+      <trkpt lat="36.799650" lon="10.181100"><ele>10</ele></trkpt>
+      <trkpt lat="36.799760" lon="10.181300"><ele>9</ele></trkpt>
+      <trkpt lat="36.799860" lon="10.181480"><ele>9</ele></trkpt>
+      <trkpt lat="36.799950" lon="10.181640"><ele>8</ele></trkpt>
+      <trkpt lat="36.800030" lon="10.181790"><ele>8</ele></trkpt>
+      <trkpt lat="36.800100" lon="10.181930"><ele>7</ele></trkpt>
+      <trkpt lat="36.800160" lon="10.182050"><ele>7</ele></trkpt>
+    </trkseg>
+  </trk>
+</gpx>
