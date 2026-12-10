@@ -1,11 +1,16 @@
 package com.locadrive.flotte;
 
+import com.locadrive.flotte.repository.FlotteDataSourceFactory;
+import com.locadrive.flotte.repository.InMemoryReservationBlockRepository;
+import com.locadrive.flotte.repository.InMemoryVehicleRepository;
 import com.locadrive.flotte.server.FlotteGrpcServer;
 import org.junit.jupiter.api.Test;
 
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class FlotteServerConfigTest {
@@ -30,6 +35,19 @@ class FlotteServerConfigTest {
             server.start();
             assertEquals("0.0.0.0", server.getBindHost());
             assertTrue(server.getPort() > 0);
+        }
+    }
+
+    @Test
+    void shouldFallbackToInMemoryRepositoriesWhenDbUrlIsUnsetOrBlank() {
+        assertNull(FlotteDataSourceFactory.resolveDbUrl(Map.of()));
+        assertNull(FlotteDataSourceFactory.resolveDbUrl(Map.of("DB_URL", "   ")));
+        assertEquals(FlotteDataSourceFactory.DEFAULT_DB_USER, FlotteDataSourceFactory.resolveDbUser(Map.of()));
+        assertEquals(FlotteDataSourceFactory.DEFAULT_DB_PASSWORD, FlotteDataSourceFactory.resolveDbPassword(Map.of()));
+
+        try (FlotteGrpcServer server = FlotteGrpcServer.createConfigured("127.0.0.1", 0, Map.of())) {
+            assertInstanceOf(InMemoryVehicleRepository.class, server.getVehicleRepository());
+            assertInstanceOf(InMemoryReservationBlockRepository.class, server.getReservationBlockRepository());
         }
     }
 }

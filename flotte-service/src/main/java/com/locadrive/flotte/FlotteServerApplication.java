@@ -20,7 +20,7 @@ public final class FlotteServerApplication {
     public static void main(String[] args) throws Exception {
         String bindHost = resolveBindHost(args, System.getenv());
         int port = resolvePort(args, System.getenv());
-        FlotteGrpcServer server = new FlotteGrpcServer(bindHost, port);
+        FlotteGrpcServer server = FlotteGrpcServer.createConfigured(bindHost, port, System.getenv());
 
         server.start();
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {

@@ -1,15 +1,20 @@
 package com.locadrive.flotte.server;
 
 import com.locadrive.flotte.grpc.FlotteServiceImpl;
+import com.locadrive.flotte.repository.FlotteDataSourceFactory;
 import com.locadrive.flotte.repository.InMemoryPositionRepository;
 import com.locadrive.flotte.repository.InMemoryReservationBlockRepository;
 import com.locadrive.flotte.repository.InMemoryVehicleRepository;
+import com.locadrive.flotte.repository.JdbcPositionRepository;
+import com.locadrive.flotte.repository.JdbcReservationBlockRepository;
+import com.locadrive.flotte.repository.JdbcVehicleRepository;
 import com.locadrive.flotte.repository.PositionRepository;
 import com.locadrive.flotte.repository.ReservationBlockRepository;
 import com.locadrive.flotte.repository.VehicleRepository;
 import com.locadrive.flotte.service.TelemetryHub;
 import com.locadrive.flotte.service.TelemetryService;
 import com.locadrive.flotte.service.VehicleReservationService;
+import com.zaxxer.hikari.HikariDataSource;
 import io.grpc.Server;
 import io.grpc.netty.shaded.io.grpc.netty.NettyServerBuilder;
 import org.slf4j.Logger;
@@ -17,6 +22,7 @@ import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.net.InetSocketAddress;
+import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 
@@ -39,6 +45,7 @@ public class FlotteGrpcServer implements AutoCloseable {
     private final VehicleReservationService reservationService;
     private final TelemetryService telemetryService;
     private final Server server;
+    private final AutoCloseable managedResource;
 
     public FlotteGrpcServer(int port) {
         this(DEFAULT_BIND_HOST, port);
@@ -67,6 +74,16 @@ public class FlotteGrpcServer implements AutoCloseable {
             VehicleRepository vehicleRepository,
             ReservationBlockRepository reservationBlockRepository,
             PositionRepository positionRepository) {
+        this(bindHost, port, vehicleRepository, reservationBlockRepository, positionRepository, null);
+    }
+
+    public FlotteGrpcServer(
+            String bindHost,
+            int port,
+            VehicleRepository vehicleRepository,
+            ReservationBlockRepository reservationBlockRepository,
+            PositionRepository positionRepository,
+            AutoCloseable managedResource) {
         Objects.requireNonNull(bindHost, "bindHost must not be null");
         if (bindHost.isBlank()) {
             throw new IllegalArgumentException("bindHost must not be blank");
@@ -77,6 +94,7 @@ public class FlotteGrpcServer implements AutoCloseable {
         this.reservationBlockRepository = Objects.requireNonNull(
                 reservationBlockRepository, "reservationBlockRepository must not be null");
         this.positionRepository = Objects.requireNonNull(positionRepository, "positionRepository must not be null");
+        this.managedResource = managedResource;
 
         this.telemetryHub = new TelemetryHub(this.positionRepository);
         this.reservationService = new VehicleReservationService(
@@ -88,6 +106,35 @@ public class FlotteGrpcServer implements AutoCloseable {
         this.server = NettyServerBuilder.forAddress(new InetSocketAddress(this.bindHost, port))
                 .addService(serviceImpl)
                 .build();
+    }
+
+    /**
+     * Builds a server wired to PostgreSQL when {@code DB_URL} (or {@code -Dflotte.db.url}) is set,
+     * falling back to thread-safe in-memory repositories when no database URL is configured.
+     */
+    public static FlotteGrpcServer createConfigured(String bindHost, int port, Map<String, String> env) {
+        String dbUrl = FlotteDataSourceFactory.resolveDbUrl(env);
+        if (dbUrl != null) {
+            String dbUser = FlotteDataSourceFactory.resolveDbUser(env);
+            String dbPassword = FlotteDataSourceFactory.resolveDbPassword(env);
+            log.info("Mode persistance PostgreSQL active (DB_URL={}, DB_USER={})", dbUrl, dbUser);
+            HikariDataSource dataSource = FlotteDataSourceFactory.createAndMigrate(dbUrl, dbUser, dbPassword);
+            return new FlotteGrpcServer(
+                    bindHost,
+                    port,
+                    new JdbcVehicleRepository(dataSource),
+                    new JdbcReservationBlockRepository(dataSource),
+                    new JdbcPositionRepository(dataSource),
+                    dataSource);
+        }
+        log.info("Mode persistance en memoire active (DB_URL non defini)");
+        return new FlotteGrpcServer(
+                bindHost,
+                port,
+                InMemoryVehicleRepository.withDefaultVehicles(),
+                new InMemoryReservationBlockRepository(),
+                new InMemoryPositionRepository(),
+                null);
     }
 
     public void start() throws IOException {
@@ -121,6 +168,14 @@ public class FlotteGrpcServer implements AutoCloseable {
         } catch (InterruptedException e) {
             server.shutdownNow();
             Thread.currentThread().interrupt();
+        } finally {
+            if (managedResource != null) {
+                try {
+                    managedResource.close();
+                } catch (Exception e) {
+                    log.warn("Erreur lors de la fermeture de la ressource de persistance : {}", e.getMessage());
+                }
+            }
         }
         log.info("Serveur gRPC flotte-service arrete");
     }

@@ -67,13 +67,37 @@ services:
     networks:
       - reservation-net
 
+  flotte-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: flotte
+      POSTGRES_USER: flotte
+      POSTGRES_PASSWORD: flotte
+    volumes:
+      - flotte-db-data:/var/lib/postgresql/data
+    ports:
+      - "5434:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U flotte -d flotte"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      - reservation-net
+
   flotte-service:
     build:
       context: .
       dockerfile: flotte-service/Dockerfile
+    depends_on:
+      flotte-db:
+        condition: service_healthy
     environment:
       FLOTTE_PORT: ${FLOTTE_PORT:-9090}
       FLOTTE_GRPC_BIND: ${FLOTTE_GRPC_BIND:-0.0.0.0}
+      DB_URL: ${FLOTTE_DB_URL:-jdbc:postgresql://flotte-db:5432/flotte}
+      DB_USER: ${FLOTTE_DB_USER:-flotte}
+      DB_PASSWORD: ${FLOTTE_DB_PASSWORD:-flotte}
     ports:
       - "9090:9090"
     healthcheck:
@@ -138,6 +162,7 @@ services:
 volumes:
   permis-data:
   reservation-db-data:
+  flotte-db-data:
 
 networks:
   reservation-net:
