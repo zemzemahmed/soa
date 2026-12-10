@@ -117,6 +117,7 @@ class FlotteEndToEndTcpIntegrationTest {
                         .setLatitude(lat + i * 0.0002)
                         .setLongitude(lon + i * 0.0003)
                         .setVitesse(50.0 + i)
+                        .setKilometrage(500.0 + i * 0.035)
                         .setTimestamp(Instant.now().toString())
                         .build());
             }
@@ -131,12 +132,15 @@ class FlotteEndToEndTcpIntegrationTest {
             assertTrue(trackingLatch.await(5, TimeUnit.SECONDS));
             assertEquals(expectedUpdates, trackedPositions.size());
             assertEquals(lat, trackedPositions.get(0).getLatitude(), 1e-6);
+            assertEquals(500.0, trackedPositions.get(0).getKilometrage(), 1e-6);
             assertEquals(lat + 5 * 0.0002, trackedPositions.get(5).getLatitude(), 1e-6);
+            assertEquals(500.0 + 5 * 0.035, trackedPositions.get(5).getKilometrage(), 1e-6);
 
             // 4. Repository persisted latest position
             Optional<VehiclePosition> latest = server.getPositionRepository().findLatestPosition("VH-102");
             assertTrue(latest.isPresent());
             assertEquals(lat + 5 * 0.0002, latest.get().latitude(), 1e-6);
+            assertEquals(500.0 + 5 * 0.035, latest.get().kilometrage(), 1e-6);
 
             trackingCtx.cancel(null);
         }

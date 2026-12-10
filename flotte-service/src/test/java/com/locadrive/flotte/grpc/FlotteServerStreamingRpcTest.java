@@ -72,6 +72,7 @@ class FlotteServerStreamingRpcTest {
                 .setLatitude(35.6781)
                 .setLongitude(10.0963)
                 .setVitesse(40.0)
+                .setKilometrage(10.25)
                 .setTimestamp("2026-12-06T12:00:00Z")
                 .build());
 
@@ -109,13 +110,16 @@ class FlotteServerStreamingRpcTest {
                     .setLatitude(35.6785)
                     .setLongitude(10.0970)
                     .setVitesse(55.0)
+                    .setKilometrage(10.75)
                     .setTimestamp("2026-12-06T12:00:01Z")
                     .build());
 
             assertTrue(twoUpdatesLatch.await(5, TimeUnit.SECONDS));
             assertEquals(2, received.size());
             assertEquals(35.6781, received.get(0).getLatitude(), 1e-6);
+            assertEquals(10.25, received.get(0).getKilometrage(), 1e-6);
             assertEquals(35.6785, received.get(1).getLatitude(), 1e-6);
+            assertEquals(10.75, received.get(1).getKilometrage(), 1e-6);
 
             ctx.cancel(null);
         }

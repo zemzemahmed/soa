@@ -95,6 +95,7 @@ class FlotteClientStreamingRpcTest {
                     .setLatitude(35.6781 + i * 0.0002)
                     .setLongitude(10.0963 + i * 0.0003)
                     .setVitesse(45.0 + i * 2.5)
+                    .setKilometrage(120.0 + i * 0.5)
                     .setTimestamp(Instant.parse("2026-12-06T12:00:0" + i + "Z").toString())
                     .build());
         }
@@ -112,6 +113,7 @@ class FlotteClientStreamingRpcTest {
         assertEquals(35.6789, latest.get().latitude(), 1e-6);
         assertEquals(10.0975, latest.get().longitude(), 1e-6);
         assertEquals(55.0, latest.get().vitesse(), 1e-6);
+        assertEquals(122.0, latest.get().kilometrage(), 1e-6);
     }
 
     @Test
@@ -177,6 +179,41 @@ class FlotteClientStreamingRpcTest {
                 .setLatitude(35.6781)
                 .setLongitude(10.0963)
                 .setVitesse(-5.0)
+                .setTimestamp("2026-12-06T12:00:00Z")
+                .build());
+
+        assertTrue(done.await(5, TimeUnit.SECONDS));
+        assertEquals(Status.Code.INVALID_ARGUMENT, Status.fromThrowable(errorRef.get()).getCode());
+    }
+
+    @Test
+    void shouldRejectNegativeKilometrageWithInvalidArgument() throws Exception {
+        CountDownLatch done = new CountDownLatch(1);
+        AtomicReference<Throwable> errorRef = new AtomicReference<>();
+
+        StreamObserver<TelemetrieRequest> requestObserver = asyncStub.envoyerTelemetrie(new StreamObserver<>() {
+            @Override
+            public void onNext(TelemetrieResponse value) {
+            }
+
+            @Override
+            public void onError(Throwable t) {
+                errorRef.set(t);
+                done.countDown();
+            }
+
+            @Override
+            public void onCompleted() {
+                done.countDown();
+            }
+        });
+
+        requestObserver.onNext(TelemetrieRequest.newBuilder()
+                .setVehiculeId("VH-102")
+                .setLatitude(35.6781)
+                .setLongitude(10.0963)
+                .setVitesse(45.0)
+                .setKilometrage(-1.5)
                 .setTimestamp("2026-12-06T12:00:00Z")
                 .build());
 

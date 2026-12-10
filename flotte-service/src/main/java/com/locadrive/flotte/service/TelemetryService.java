@@ -76,13 +76,20 @@ public class TelemetryService {
                     "Vitesse invalide : " + vitesse + " km/h (attendu entre 0 et " + MAX_SPEED_KMH + ")");
         }
 
+        double kilometrage = request.getKilometrage();
+        if (!Double.isFinite(kilometrage) || kilometrage < 0.0) {
+            throw new InvalidFlotteRequestException(
+                    "Kilometrage invalide : " + kilometrage + " km (attendu >= 0)");
+        }
+
         Instant timestamp = DateTimeParser.parseTelemetryTimestamp(request.getTimestamp());
 
-        VehiclePosition position = new VehiclePosition(cleanVehicleId, latitude, longitude, vitesse, timestamp);
+        VehiclePosition position = new VehiclePosition(
+                cleanVehicleId, latitude, longitude, vitesse, timestamp, kilometrage);
         telemetryHub.publish(position);
 
-        log.debug("Position GPS enregistree : vehicule={}, lat={}, lon={}, vitesse={} km/h, ts={}",
-                cleanVehicleId, latitude, longitude, vitesse, timestamp);
+        log.debug("Position GPS enregistree : vehicule={}, lat={}, lon={}, vitesse={} km/h, km={}, ts={}",
+                cleanVehicleId, latitude, longitude, vitesse, kilometrage, timestamp);
         return position;
     }
 

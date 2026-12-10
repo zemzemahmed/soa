@@ -11,5 +11,6 @@ public record SimulationResult(
         String serverMessage,
         double lastLatitude,
         double lastLongitude,
-        double lastSpeedKmh) {
+        double lastSpeedKmh,
+        double lastKilometrage) {
 }

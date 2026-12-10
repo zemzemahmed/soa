@@ -95,6 +95,7 @@ public class GpsSimulator implements AutoCloseable {
         double latitude = config.startLatitude();
         double longitude = config.startLongitude();
         double lastSpeed = config.baseSpeedKmh();
+        double kilometrage = config.initialKilometrage();
         long sentCount = 0;
 
         try {
@@ -103,8 +104,11 @@ public class GpsSimulator implements AutoCloseable {
                     break;
                 }
                 if (i > 0) {
+                    double prevLat = latitude;
+                    double prevLon = longitude;
                     latitude = clampLatitude(latitude + config.latitudeStep());
                     longitude = wrapLongitude(longitude + config.longitudeStep());
+                    kilometrage = roundKilometrage(kilometrage + GeoDistance.haversineKm(prevLat, prevLon, latitude, longitude));
                 }
                 lastSpeed = computeRealisticSpeed(config.baseSpeedKmh(), i);
                 String timestamp = Instant.now().toString();
@@ -114,16 +118,17 @@ public class GpsSimulator implements AutoCloseable {
                         .setLatitude(latitude)
                         .setLongitude(longitude)
                         .setVitesse(lastSpeed)
+                        .setKilometrage(kilometrage)
                         .setTimestamp(timestamp)
                         .build();
 
                 requestObserver.onNext(measurement);
                 sentCount++;
 
-                System.out.printf("[GPS %s] Mesure #%d -> lat=%.6f, lon=%.6f, vitesse=%.1f km/h, ts=%s%n",
-                        config.vehiculeId(), sentCount, latitude, longitude, lastSpeed, timestamp);
-                log.debug("Mesure envoyee : vehicule={}, seq={}, lat={}, lon={}, vitesse={}",
-                        config.vehiculeId(), sentCount, latitude, longitude, lastSpeed);
+                System.out.printf("[GPS %s] Mesure #%d -> lat=%.6f, lon=%.6f, vitesse=%.1f km/h, km=%.3f km, ts=%s%n",
+                        config.vehiculeId(), sentCount, latitude, longitude, lastSpeed, kilometrage, timestamp);
+                log.debug("Mesure envoyee : vehicule={}, seq={}, lat={}, lon={}, vitesse={}, km={}",
+                        config.vehiculeId(), sentCount, latitude, longitude, lastSpeed, kilometrage);
 
                 if (i < config.measurementCount() - 1 && !config.interval().isZero()) {
                     Thread.sleep(config.interval().toMillis());
@@ -185,7 +190,8 @@ public class GpsSimulator implements AutoCloseable {
                 serverResponse.getMessage(),
                 latitude,
                 longitude,
-                lastSpeed);
+                lastSpeed,
+                kilometrage);
     }
 
     /**
@@ -227,6 +233,10 @@ public class GpsSimulator implements AutoCloseable {
         double variation = 10.0 * Math.sin(stepIndex * 0.45) + 3.0 * Math.cos(stepIndex * 0.2);
         double speed = Math.max(0.0, Math.min(130.0, baseSpeedKmh + variation));
         return Math.round(speed * 10.0) / 10.0;
+    }
+
+    private static double roundKilometrage(double km) {
+        return Math.round(km * 10_000.0) / 10_000.0;
     }
 
     private static double clampLatitude(double lat) {

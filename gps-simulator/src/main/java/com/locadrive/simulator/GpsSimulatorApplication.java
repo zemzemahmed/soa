@@ -104,11 +104,12 @@ public final class GpsSimulatorApplication {
             List<SimulationResult> results = simulator.simulateVehicles(configs);
             System.out.println("=== Resume simulation GPS ===");
             for (SimulationResult result : results) {
-                System.out.printf("  - %s : success=%s, envoyees=%d, recuesServeur=%d, dernierePosition=(%.6f, %.6f)%n",
+                System.out.printf("  - %s : success=%s, envoyees=%d, recuesServeur=%d, km=%.3f km, dernierePosition=(%.6f, %.6f)%n",
                         result.vehiculeId(),
                         result.success(),
                         result.sentCount(),
                         result.serverReceivedCount(),
+                        result.lastKilometrage(),
                         result.lastLatitude(),
                         result.lastLongitude());
             }

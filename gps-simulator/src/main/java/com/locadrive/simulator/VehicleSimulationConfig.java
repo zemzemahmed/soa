@@ -14,7 +14,8 @@ public record VehicleSimulationConfig(
         double startLongitude,
         double baseSpeedKmh,
         double latitudeStep,
-        double longitudeStep) {
+        double longitudeStep,
+        double initialKilometrage) {
 
     public static final int DEFAULT_MEASUREMENT_COUNT = 15;
     public static final Duration DEFAULT_INTERVAL = Duration.ofSeconds(1);
@@ -23,6 +24,7 @@ public record VehicleSimulationConfig(
     public static final double DEFAULT_BASE_SPEED_KMH = 52.0;
     public static final double DEFAULT_LAT_STEP = 0.0002;
     public static final double DEFAULT_LON_STEP = 0.0003;
+    public static final double DEFAULT_INITIAL_KILOMETRAGE = 0.0;
 
     public VehicleSimulationConfig {
         Objects.requireNonNull(vehiculeId, "vehiculeId must not be null");
@@ -45,6 +47,30 @@ public record VehicleSimulationConfig(
         if (!Double.isFinite(baseSpeedKmh) || baseSpeedKmh < 0.0 || baseSpeedKmh > 350.0) {
             throw new IllegalArgumentException("baseSpeedKmh must be between 0 and 350");
         }
+        if (!Double.isFinite(initialKilometrage) || initialKilometrage < 0.0) {
+            throw new IllegalArgumentException("initialKilometrage must be >= 0");
+        }
+    }
+
+    public VehicleSimulationConfig(
+            String vehiculeId,
+            int measurementCount,
+            Duration interval,
+            double startLatitude,
+            double startLongitude,
+            double baseSpeedKmh,
+            double latitudeStep,
+            double longitudeStep) {
+        this(
+                vehiculeId,
+                measurementCount,
+                interval,
+                startLatitude,
+                startLongitude,
+                baseSpeedKmh,
+                latitudeStep,
+                longitudeStep,
+                DEFAULT_INITIAL_KILOMETRAGE);
     }
 
     public static VehicleSimulationConfig defaultsFor(String vehiculeId) {
@@ -56,6 +82,7 @@ public record VehicleSimulationConfig(
                 DEFAULT_START_LONGITUDE,
                 DEFAULT_BASE_SPEED_KMH,
                 DEFAULT_LAT_STEP,
-                DEFAULT_LON_STEP);
+                DEFAULT_LON_STEP,
+                DEFAULT_INITIAL_KILOMETRAGE);
     }
 }

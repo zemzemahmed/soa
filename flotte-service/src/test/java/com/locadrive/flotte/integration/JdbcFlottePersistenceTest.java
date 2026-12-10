@@ -283,6 +283,7 @@ class JdbcFlottePersistenceTest {
                         .setLatitude(36.8065)
                         .setLongitude(10.1815)
                         .setVitesse(72.5)
+                        .setKilometrage(4210.75)
                         .setTimestamp(Instant.parse("2027-08-01T10:00:00Z").toString())
                         .build());
                 sender.onCompleted();
@@ -348,6 +349,7 @@ class JdbcFlottePersistenceTest {
                 assertEquals(36.8065, initialPosition.get().getLatitude(), 0.0001);
                 assertEquals(10.1815, initialPosition.get().getLongitude(), 0.0001);
                 assertEquals(72.5, initialPosition.get().getVitesse(), 0.0001);
+                assertEquals(4210.75, initialPosition.get().getKilometrage(), 0.0001);
 
                 LibererVehiculeResponse released = blocking2.libererVehicule(LibererVehiculeRequest.newBuilder()
                         .setVehiculeId("VH-103")

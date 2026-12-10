@@ -67,6 +67,7 @@ message TelemetrieRequest {
   double longitude = 3;
   double vitesse = 4;
   string timestamp = 5;
+  double kilometrage = 6;
 }
 
 message TelemetrieResponse {
@@ -85,4 +86,5 @@ message PositionResponse {
   double longitude = 3;
   double vitesse = 4;
   string timestamp = 5;
+  double kilometrage = 6;
 }

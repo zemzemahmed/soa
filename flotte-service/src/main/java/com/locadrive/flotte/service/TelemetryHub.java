@@ -189,6 +189,7 @@ public class TelemetryHub {
                 .setLongitude(position.longitude())
                 .setVitesse(position.vitesse())
                 .setTimestamp(position.timestamp().toString())
+                .setKilometrage(position.kilometrage())
                 .build();
     }
 

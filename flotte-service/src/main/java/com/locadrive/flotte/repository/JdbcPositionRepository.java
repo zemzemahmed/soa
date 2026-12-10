@@ -21,18 +21,21 @@ public class JdbcPositionRepository implements PositionRepository {
 
     private static final String SQL_UPSERT =
             """
-            INSERT INTO vehicle_positions (vehicule_id, latitude, longitude, vitesse, recorded_at)
-            VALUES (?, ?, ?, ?, ?)
+            INSERT INTO vehicle_positions (vehicule_id, latitude, longitude, vitesse, recorded_at, kilometrage)
+            VALUES (?, ?, ?, ?, ?, ?)
             ON CONFLICT (vehicule_id) DO UPDATE SET
                 latitude = EXCLUDED.latitude,
                 longitude = EXCLUDED.longitude,
                 vitesse = EXCLUDED.vitesse,
-                recorded_at = EXCLUDED.recorded_at
+                recorded_at = EXCLUDED.recorded_at,
+                kilometrage = EXCLUDED.kilometrage
             """;
     private static final String SQL_FIND_BY_VEHICLE =
-            "SELECT vehicule_id, latitude, longitude, vitesse, recorded_at FROM vehicle_positions WHERE vehicule_id = ?";
+            "SELECT vehicule_id, latitude, longitude, vitesse, recorded_at, kilometrage "
+                    + "FROM vehicle_positions WHERE vehicule_id = ?";
     private static final String SQL_FIND_ALL =
-            "SELECT vehicule_id, latitude, longitude, vitesse, recorded_at FROM vehicle_positions ORDER BY vehicule_id";
+            "SELECT vehicule_id, latitude, longitude, vitesse, recorded_at, kilometrage "
+                    + "FROM vehicle_positions ORDER BY vehicule_id";
 
     private final DataSource dataSource;
 
@@ -50,6 +53,7 @@ public class JdbcPositionRepository implements PositionRepository {
             ps.setDouble(3, position.longitude());
             ps.setDouble(4, position.vitesse());
             ps.setTimestamp(5, Timestamp.from(position.timestamp().truncatedTo(ChronoUnit.MICROS)));
+            ps.setDouble(6, position.kilometrage());
             ps.executeUpdate();
         } catch (SQLException e) {
             throw new IllegalStateException("Erreur SQL lors de saveLatestPosition(" + position.vehiculeId() + ")", e);
@@ -97,6 +101,7 @@ public class JdbcPositionRepository implements PositionRepository {
                 rs.getDouble("latitude"),
                 rs.getDouble("longitude"),
                 rs.getDouble("vitesse"),
-                rs.getTimestamp("recorded_at").toInstant());
+                rs.getTimestamp("recorded_at").toInstant(),
+                rs.getDouble("kilometrage"));
     }
 }

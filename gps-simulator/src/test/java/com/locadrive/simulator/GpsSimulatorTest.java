@@ -120,9 +120,14 @@ class GpsSimulatorTest {
             assertEquals(35.6781, capturedRequests.get(0).getLatitude(), 1e-6);
             assertEquals(35.6789, capturedRequests.get(4).getLatitude(), 1e-6);
             assertEquals(10.0975, capturedRequests.get(4).getLongitude(), 1e-6);
+            assertEquals(0.0, capturedRequests.get(0).getKilometrage(), 1e-6);
+            assertTrue(result.lastKilometrage() > 0.1, "Mileage must accumulate across steps");
 
+            double previousKm = -1.0;
             for (TelemetrieRequest req : capturedRequests) {
                 assertTrue(req.getVitesse() >= 0.0 && req.getVitesse() <= 130.0);
+                assertTrue(req.getKilometrage() > previousKm, "Kilometrage must increase monotonically");
+                previousKm = req.getKilometrage();
                 // Must parse cleanly as ISO-8601 Instant
                 Instant.parse(req.getTimestamp());
             }

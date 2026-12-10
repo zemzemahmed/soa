@@ -78,12 +78,13 @@ public final class TrackingClientApplication {
                 while (stream.hasNext()) {
                     PositionResponse pos = stream.next();
                     count++;
-                    System.out.printf("[Suivi #%d] Vehicule=%s | lat=%.6f | lon=%.6f | vitesse=%.1f km/h | ts=%s%n",
+                    System.out.printf("[Suivi #%d] Vehicule=%s | lat=%.6f | lon=%.6f | vitesse=%.1f km/h | km=%.3f km | ts=%s%n",
                             count,
                             pos.getVehiculeId(),
                             pos.getLatitude(),
                             pos.getLongitude(),
                             pos.getVitesse(),
+                            pos.getKilometrage(),
                             pos.getTimestamp());
                     if (targetMax > 0 && count >= targetMax) {
                         System.out.println("Nombre maximum de mises a jour atteint (" + targetVehicle + "), arret du suivi.");
