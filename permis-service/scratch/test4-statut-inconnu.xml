@@ -1,7 +1,0 @@
-<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:ws="http://permis.localdrive.com/ws">
-  <soapenv:Body>
-    <ws:ObtenirStatutConducteur>
-      <ws:numeroPermis>P-INCONNU</ws:numeroPermis>
-    </ws:ObtenirStatutConducteur>
-  </soapenv:Body>
-</soapenv:Envelope>
